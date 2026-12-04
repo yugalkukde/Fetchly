@@ -1,0 +1,444 @@
+<UserControl x:Class="Fetchly.App.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:Fetchly.App.Controls"
+             xmlns:core="clr-namespace:Fetchly.Core;assembly=Fetchly.Core">
+    <UserControl.Resources>
+        <Style x:Key="NumBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Width" Value="90"/>
+            <Setter Property="TextAlignment" Value="Right"/>
+        </Style>
+        <Style x:Key="ListHost" TargetType="Border" BasedOn="{StaticResource Card}">
+            <Setter Property="Padding" Value="4"/>
+            <Setter Property="MinHeight" Value="120"/>
+            <Setter Property="Background" Value="{DynamicResource Surface2Brush}"/>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="210"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Margin="22,22,8,0">
+            <TextBlock Text="Settings" Style="{StaticResource Heading}" Margin="4,0,0,14"/>
+            <ListBox x:Name="Categories" SelectedIndex="0" SelectionChanged="Categories_Changed">
+                <ListBoxItem Content="Downloads"/>
+                <ListBoxItem Content="Connection"/>
+                <ListBoxItem Content="Behavior"/>
+                <ListBoxItem Content="Accounts"/>
+                <ListBoxItem Content="Link filters"/>
+                <ListBoxItem Content="Packagizer"/>
+                <ListBoxItem Content="Scheduler"/>
+                <ListBoxItem Content="Extraction"/>
+                <ListBoxItem Content="Integration"/>
+                <ListBoxItem Content="Appearance"/>
+                <ListBoxItem Content="About"/>
+            </ListBox>
+        </StackPanel>
+
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="0,0,0,10">
+            <Grid Margin="16,22,28,20" MaxWidth="860" HorizontalAlignment="Stretch">
+
+                <!-- ============================================ Downloads -->
+                <StackPanel x:Name="Sec0">
+                    <TextBlock Text="Downloads" Style="{StaticResource SectionTitle}" FontSize="20"/>
+                    <Border Style="{StaticResource Card}" Padding="20,4">
+                        <StackPanel>
+                            <ctl:SettingRow Title="Download folder" Description="Where finished files are saved">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBox Width="300" Text="{Binding Settings.DownloadFolder, UpdateSourceTrigger=LostFocus}"/>
+                                    <Button Content="Browse…" Margin="8,0,0,0" Click="BrowseDownloadFolder_Click"/>
+                                </StackPanel>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="One folder per package" Description="Put each package's files in a sub-folder named after the package">
+                                <CheckBox IsChecked="{Binding Settings.SubfolderPerPackage, Mode=TwoWay}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Simultaneous downloads" Description="How many files are downloaded at the same time">
+                                <StackPanel Orientation="Horizontal">
+                                    <Slider Width="180" Minimum="1" Maximum="20" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding Settings.MaxConcurrentDownloads, Mode=TwoWay}"/>
+                                    <TextBlock Text="{Binding Settings.MaxConcurrentDownloads}" Width="34" TextAlignment="Right" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Connections per download" Description="Each file is split into this many parts that download in parallel">
+                                <StackPanel Orientation="Horizontal">
+                                    <Slider Width="180" Minimum="1" Maximum="32" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding Settings.MaxConnectionsPerDownload, Mode=TwoWay}"/>
+                                    <TextBlock Text="{Binding Settings.MaxConnectionsPerDownload}" Width="34" TextAlignment="Right" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Max simultaneous downloads per host" Description="0 means unlimited. Useful for sites that ban parallel downloads">
+                                <TextBox Style="{StaticResource NumBox}" Text="{Binding Settings.MaxDownloadsPerHost, UpdateSourceTrigger=LostFocus}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Minimum part size (KB)" Description="Small files are not split below this size">
+                                <TextBox Style="{StaticResource NumBox}" Text="{Binding Settings.MinSegmentSizeKB, UpdateSourceTrigger=LostFocus}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Global speed limit" Description="Applies to all downloads together">
+                                <StackPanel Orientation="Horizontal">
+                                    <CheckBox IsChecked="{Binding Settings.SpeedLimitEnabled, Mode=TwoWay}" Margin="0,0,14,0"/>
+                                    <TextBox Style="{StaticResource NumBox}" Text="{Binding Settings.SpeedLimitKB, UpdateSourceTrigger=LostFocus}"/>
+                                    <TextBlock Text="KB/s" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                </StackPanel>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="If a file already exists" Description="What to do when the target file name is taken">
+                                <ComboBox Width="220" SelectedValuePath="Tag" SelectedValue="{Binding Settings.FileExists, Mode=TwoWay}">
+                                    <ComboBoxItem Tag="{x:Static core:FileExistsPolicy.AutoRename}" Content="Rename the new file"/>
+                                    <ComboBoxItem Tag="{x:Static core:FileExistsPolicy.Overwrite}" Content="Overwrite the old file"/>
+                                    <ComboBoxItem Tag="{x:Static core:FileExistsPolicy.Skip}" Content="Skip the download"/>
+                                </ComboBox>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Automatic retries" Description="How often a failed download is retried automatically">
+                                <TextBox Style="{StaticResource NumBox}" Text="{Binding Settings.AutoRetryCount, UpdateSourceTrigger=LostFocus}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Delay between retries (seconds)">
+                                <TextBox Style="{StaticResource NumBox}" Text="{Binding Settings.AutoRetryDelaySeconds, UpdateSourceTrigger=LostFocus}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Verify checksums" Description="Check MD5/SHA/CRC32 when a link has one attached">
+                                <CheckBox IsChecked="{Binding Settings.VerifyHashes, Mode=TwoWay}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Keep the server's file date" Description="Set the file's modified time to the one reported by the server">
+                                <CheckBox IsChecked="{Binding Settings.SetFileTimeFromServer, Mode=TwoWay}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Start downloading when Fetchly opens">
+                                <CheckBox IsChecked="{Binding Settings.StartDownloadsOnLaunch, Mode=TwoWay}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Skip the Link Grabber" Description="New links go straight to the download list">
+                                <CheckBox IsChecked="{Binding Settings.AutoConfirmLinks, Mode=TwoWay}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Start right after adding" Description="Start the queue when links reach the download list">
+                                <CheckBox IsChecked="{Binding Settings.AutoStartDownloads, Mode=TwoWay}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Look inside web pages" Description="When a link is a web page, scan it for files, video and audio">
+                                <CheckBox IsChecked="{Binding Settings.DeepAnalyseHtml, Mode=TwoWay}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="When the queue is finished" Description="Action after all downloads are done" IsLast="True">
+                                <ComboBox Width="220" SelectedValuePath="Tag" SelectedValue="{Binding Settings.AfterQueue, Mode=TwoWay}">
+                                    <ComboBoxItem Tag="{x:Static core:AfterQueueAction.None}" Content="Do nothing"/>
+                                    <ComboBoxItem Tag="{x:Static core:AfterQueueAction.ExitApp}" Content="Close Fetchly"/>
+                                    <ComboBoxItem Tag="{x:Static core:AfterQueueAction.Sleep}" Content="Put the PC to sleep"/>
+                                    <ComboBoxItem Tag="{x:Static core:AfterQueueAction.Hibernate}" Content="Hibernate the PC"/>
+                                    <ComboBoxItem Tag="{x:Static core:AfterQueueAction.Shutdown}" Content="Shut down the PC"/>
+                                </ComboBox>
+                            </ctl:SettingRow>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- ============================================ Connection -->
+                <StackPanel x:Name="Sec1" Visibility="Collapsed">
+                    <TextBlock Text="Connection" Style="{StaticResource SectionTitle}" FontSize="20"/>
+                    <Border Style="{StaticResource Card}" Padding="20,4">
+                        <StackPanel>
+                            <ctl:SettingRow Title="Proxy" Description="How Fetchly connects to the internet">
+                                <ComboBox Width="220" SelectedValuePath="Tag" SelectedValue="{Binding Settings.ProxyMode, Mode=TwoWay}">
+                                    <ComboBoxItem Tag="{x:Static core:ProxyMode.System}" Content="Use the Windows proxy settings"/>
+                                    <ComboBoxItem Tag="{x:Static core:ProxyMode.None}" Content="No proxy"/>
+                                    <ComboBoxItem Tag="{x:Static core:ProxyMode.Custom}" Content="Custom proxy"/>
+                                </ComboBox>
+                            </ctl:SettingRow>
+                            <StackPanel>
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Settings.ProxyMode}" Value="Custom">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <ctl:SettingRow Title="Proxy type">
+                                    <ComboBox Width="220" SelectedValuePath="Tag" SelectedValue="{Binding Settings.ProxyType, Mode=TwoWay}">
+                                        <ComboBoxItem Tag="{x:Static core:ProxyType.Http}" Content="HTTP / HTTPS"/>
+                                        <ComboBoxItem Tag="{x:Static core:ProxyType.Socks5}" Content="SOCKS5"/>
+                                    </ComboBox>
+                                </ctl:SettingRow>
+                                <ctl:SettingRow Title="Server and port">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBox Width="220" Text="{Binding Settings.ProxyHost, UpdateSourceTrigger=LostFocus}"/>
+                                        <TextBox Style="{StaticResource NumBox}" Width="76" Margin="8,0,0,0" Text="{Binding Settings.ProxyPort, UpdateSourceTrigger=LostFocus}"/>
+                                    </StackPanel>
+                                </ctl:SettingRow>
+                                <ctl:SettingRow Title="Proxy login (optional)">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBox Width="150" Text="{Binding Settings.ProxyUser, UpdateSourceTrigger=LostFocus}"/>
+                                        <PasswordBox x:Name="ProxyPass" Width="150" Margin="8,0,0,0" LostFocus="ProxyPass_LostFocus"/>
+                                    </StackPanel>
+                                </ctl:SettingRow>
+                            </StackPanel>
+                            <ctl:SettingRow Title="User agent" Description="How Fetchly identifies itself to servers">
+                                <TextBox Width="380" Text="{Binding Settings.UserAgent, UpdateSourceTrigger=LostFocus}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Connect timeout (seconds)">
+                                <TextBox Style="{StaticResource NumBox}" Text="{Binding Settings.ConnectTimeoutSeconds, UpdateSourceTrigger=LostFocus}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Read timeout (seconds)" Description="A connection that delivers nothing for this long is retried">
+                                <TextBox Style="{StaticResource NumBox}" Text="{Binding Settings.ReadTimeoutSeconds, UpdateSourceTrigger=LostFocus}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Reconnect attempts per connection" Description="Before a download is considered failed" IsLast="True">
+                                <TextBox Style="{StaticResource NumBox}" Text="{Binding Settings.MaxRetriesPerConnection, UpdateSourceTrigger=LostFocus}"/>
+                            </ctl:SettingRow>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- ============================================ Behavior -->
+                <StackPanel x:Name="Sec2" Visibility="Collapsed">
+                    <TextBlock Text="Behavior" Style="{StaticResource SectionTitle}" FontSize="20"/>
+                    <Border Style="{StaticResource Card}" Padding="20,4">
+                        <StackPanel>
+                            <ctl:SettingRow Title="Watch the clipboard" Description="Offer links you copy that look like downloads">
+                                <CheckBox IsChecked="{Binding Settings.ClipboardMonitor, Mode=TwoWay}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Notifications" Description="Show a message when a download finishes">
+                                <CheckBox IsChecked="{Binding Settings.ShowNotifications, Mode=TwoWay}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Minimize to the tray">
+                                <CheckBox IsChecked="{Binding Settings.MinimizeToTray, Mode=TwoWay}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Keep running in the tray when the window is closed">
+                                <CheckBox IsChecked="{Binding Settings.CloseToTray, Mode=TwoWay}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Ask before closing during downloads">
+                                <CheckBox IsChecked="{Binding Settings.ConfirmExitWhenActive, Mode=TwoWay}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Start with Windows" Description="Fetchly starts minimized to the tray when you sign in" IsLast="True">
+                                <CheckBox IsChecked="{Binding Settings.StartWithWindows, Mode=TwoWay}"/>
+                            </ctl:SettingRow>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- ============================================ Accounts -->
+                <StackPanel x:Name="Sec3" Visibility="Collapsed">
+                    <TextBlock Text="Accounts" Style="{StaticResource SectionTitle}" FontSize="20"/>
+                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,14"
+                               Text="Logins for sites that need them (HTTP/FTP authentication). Fetchly uses the matching account automatically. Passwords are encrypted for your Windows user."/>
+                    <Border Style="{StaticResource ListHost}">
+                        <ListBox x:Name="AccountList" MinHeight="160" MaxHeight="320" MouseDoubleClick="EditAccount_Click">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,10,0" Click="AccountToggle_Click"/>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="{Binding HostPattern}" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Username}" Style="{StaticResource Caption}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Style="{StaticResource AccentButton}" Content="Add account" Click="AddAccount_Click"/>
+                        <Button Content="Edit" Margin="8,0,0,0" Click="EditAccount_Click"/>
+                        <Button Style="{StaticResource DangerButton}" Content="Remove" Margin="8,0,0,0" Click="RemoveAccount_Click"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- ============================================ Link filters -->
+                <StackPanel x:Name="Sec4" Visibility="Collapsed">
+                    <TextBlock Text="Link filters" Style="{StaticResource SectionTitle}" FontSize="20"/>
+                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,14"
+                               Text="Decide which links are accepted. An 'exclude' rule drops matching links. If you add 'include only' rules, links must match at least one of them."/>
+                    <Border Style="{StaticResource ListHost}">
+                        <ListBox x:Name="FilterList" MinHeight="160" MaxHeight="320" MouseDoubleClick="EditFilter_Click">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,10,0" Click="RuleToggle_Click"/>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock FontWeight="SemiBold"><Run Text="{Binding Name, Mode=OneWay}"/><Run Text="  ·  " Foreground="{DynamicResource TextFaintBrush}"/><Run Text="{Binding Mode, Mode=OneWay}" Foreground="{DynamicResource AccentBrush}"/></TextBlock>
+                                            <TextBlock Text="{Binding Summary}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Style="{StaticResource AccentButton}" Content="Add rule" Click="AddFilter_Click"/>
+                        <Button Content="Edit" Margin="8,0,0,0" Click="EditFilter_Click"/>
+                        <Button Style="{StaticResource DangerButton}" Content="Remove" Margin="8,0,0,0" Click="RemoveFilter_Click"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- ============================================ Packagizer -->
+                <StackPanel x:Name="Sec5" Visibility="Collapsed">
+                    <TextBlock Text="Packagizer" Style="{StaticResource SectionTitle}" FontSize="20"/>
+                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,14"
+                               Text="Rules that change how matching links are handled when they are added: package name, folder, priority, auto-start and more."/>
+                    <Border Style="{StaticResource ListHost}">
+                        <ListBox x:Name="PackagizerList" MinHeight="160" MaxHeight="320" MouseDoubleClick="EditPackagizer_Click">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,10,0" Click="RuleToggle_Click"/>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                            <TextBlock Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"><Run Text="If "/><Run Text="{Binding Summary, Mode=OneWay}"/></TextBlock>
+                                            <TextBlock Text="{Binding ActionSummary}" Style="{StaticResource Caption}" Foreground="{DynamicResource AccentBrush}" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Style="{StaticResource AccentButton}" Content="Add rule" Click="AddPackagizer_Click"/>
+                        <Button Content="Edit" Margin="8,0,0,0" Click="EditPackagizer_Click"/>
+                        <Button Style="{StaticResource DangerButton}" Content="Remove" Margin="8,0,0,0" Click="RemovePackagizer_Click"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- ============================================ Scheduler -->
+                <StackPanel x:Name="Sec6" Visibility="Collapsed">
+                    <TextBlock Text="Scheduler" Style="{StaticResource SectionTitle}" FontSize="20"/>
+                    <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,14"
+                               Text="Limit downloads to certain hours, or slow them down at certain times. If there is at least one 'downloads allowed' window, the queue only runs inside those windows."/>
+                    <Border Style="{StaticResource ListHost}">
+                        <ListBox x:Name="ScheduleList" MinHeight="160" MaxHeight="320" MouseDoubleClick="EditSchedule_Click">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,10,0" Click="RuleToggle_Click"/>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Summary}" Style="{StaticResource Caption}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Style="{StaticResource AccentButton}" Content="Add schedule" Click="AddSchedule_Click"/>
+                        <Button Content="Edit" Margin="8,0,0,0" Click="EditSchedule_Click"/>
+                        <Button Style="{StaticResource DangerButton}" Content="Remove" Margin="8,0,0,0" Click="RemoveSchedule_Click"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- ============================================ Extraction -->
+                <StackPanel x:Name="Sec7" Visibility="Collapsed">
+                    <TextBlock Text="Extraction" Style="{StaticResource SectionTitle}" FontSize="20"/>
+                    <Border Style="{StaticResource Card}" Padding="20,4">
+                        <StackPanel>
+                            <ctl:SettingRow Title="Extract archives automatically" Description="When every file of a package has finished (ZIP, RAR incl. multi-part, 7z, TAR, GZ…)">
+                                <CheckBox IsChecked="{Binding Settings.AutoExtract, Mode=TwoWay}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Delete archives after extracting">
+                                <CheckBox IsChecked="{Binding Settings.ExtractDeleteArchives, Mode=TwoWay}"/>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Extract into a sub-folder" Description="Named after the archive">
+                                <CheckBox IsChecked="{Binding Settings.ExtractToSubfolder, Mode=TwoWay}"/>
+                            </ctl:SettingRow>
+                            <StackPanel Margin="0,14,0,16">
+                                <TextBlock Text="Archive passwords" FontSize="13.5"/>
+                                <TextBlock Text="Tried in turn when an archive is encrypted. One per line." Style="{StaticResource Caption}" Margin="0,3,0,8"/>
+                                <TextBox x:Name="PasswordsBox" AcceptsReturn="True" MinHeight="110" VerticalContentAlignment="Top" TextWrapping="NoWrap"
+                                         VerticalScrollBarVisibility="Auto" LostFocus="Passwords_LostFocus"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- ============================================ Integration -->
+                <StackPanel x:Name="Sec8" Visibility="Collapsed">
+                    <TextBlock Text="Integration" Style="{StaticResource SectionTitle}" FontSize="20"/>
+                    <Border Style="{StaticResource Card}" Padding="20,4">
+                        <StackPanel>
+                            <ctl:SettingRow Title="Click'n'Load" Description="Lets websites and browser add-ons send links to Fetchly (127.0.0.1 only). Links go to the Link Grabber.">
+                                <StackPanel Orientation="Horizontal">
+                                    <CheckBox IsChecked="{Binding Settings.ClickNLoadEnabled, Mode=TwoWay}" Margin="0,0,14,0"/>
+                                    <TextBox Style="{StaticResource NumBox}" Width="76" Text="{Binding Settings.ClickNLoadPort, UpdateSourceTrigger=LostFocus}"/>
+                                </StackPanel>
+                            </ctl:SettingRow>
+                            <TextBlock x:Name="CnlStatus" Style="{StaticResource Caption}" Margin="0,8,0,8"/>
+                            <ctl:SettingRow Title="Local API" Description="A token-protected JSON API on 127.0.0.1 for scripts and extensions">
+                                <StackPanel Orientation="Horizontal">
+                                    <CheckBox IsChecked="{Binding Settings.ApiEnabled, Mode=TwoWay}" Margin="0,0,14,0"/>
+                                    <TextBox Style="{StaticResource NumBox}" Width="76" Text="{Binding Settings.ApiPort, UpdateSourceTrigger=LostFocus}"/>
+                                </StackPanel>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="API token" Description="Send as the X-Fetchly-Token header">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBox Width="260" IsReadOnly="True" Text="{Binding Settings.ApiToken, Mode=OneWay}" FontFamily="{StaticResource MonoFont}"/>
+                                    <Button Content="Copy" Margin="8,0,0,0" Click="CopyToken_Click"/>
+                                    <Button Content="New" Margin="6,0,0,0" Click="NewToken_Click"/>
+                                </StackPanel>
+                            </ctl:SettingRow>
+                            <TextBlock x:Name="ApiStatus" Style="{StaticResource Caption}" Margin="0,8,0,8"/>
+                            <ctl:SettingRow Title="Watched folders" Description="*.crawljob files dropped here are imported automatically (JDownloader format)" IsLast="True">
+                                <CheckBox IsChecked="{Binding Settings.WatchFoldersEnabled, Mode=TwoWay}"/>
+                            </ctl:SettingRow>
+                            <Border Style="{StaticResource ListHost}" Margin="0,0,0,10" MinHeight="60">
+                                <ListBox x:Name="WatchList" MaxHeight="150"/>
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                                <Button Content="Add folder…" Click="AddWatch_Click"/>
+                                <Button Style="{StaticResource DangerButton}" Content="Remove" Margin="8,0,0,0" Click="RemoveWatch_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- ============================================ Appearance -->
+                <StackPanel x:Name="Sec9" Visibility="Collapsed">
+                    <TextBlock Text="Appearance" Style="{StaticResource SectionTitle}" FontSize="20"/>
+                    <Border Style="{StaticResource Card}" Padding="20,4">
+                        <StackPanel>
+                            <ctl:SettingRow Title="Theme">
+                                <ComboBox Width="200" SelectedValuePath="Tag" SelectedValue="{Binding Settings.Theme, Mode=TwoWay}">
+                                    <ComboBoxItem Tag="Dark" Content="Dark"/>
+                                    <ComboBoxItem Tag="Light" Content="Light"/>
+                                    <ComboBoxItem Tag="System" Content="Same as Windows"/>
+                                </ComboBox>
+                            </ctl:SettingRow>
+                            <ctl:SettingRow Title="Accent color" IsLast="True">
+                                <WrapPanel x:Name="AccentPanel" Width="250"/>
+                            </ctl:SettingRow>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- ============================================ About -->
+                <StackPanel x:Name="Sec10" Visibility="Collapsed">
+                    <TextBlock Text="About" Style="{StaticResource SectionTitle}" FontSize="20"/>
+                    <Border Style="{StaticResource Card}" Padding="24">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Source="/Assets/fetchly.png" Width="56" Height="56" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Fetchly" FontSize="22" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="VersionText" Style="{StaticResource Muted}"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,16,0,16"
+                                       Text="A fast, multi-connection download manager for Windows with a link grabber, packages, archive extraction, scheduling and browser integration."/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="Open data folder" Click="OpenData_Click"/>
+                                <Button Content="Open log folder" Margin="8,0,0,0" Click="OpenLogs_Click"/>
+                            </StackPanel>
+                            <TextBlock x:Name="DataPathText" Style="{StaticResource Caption}" Margin="0,12,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

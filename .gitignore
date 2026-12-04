@@ -1,0 +1,6 @@
+bin/
+obj/
+dist/
+tmp-downloads/
+*.user
+.vs/

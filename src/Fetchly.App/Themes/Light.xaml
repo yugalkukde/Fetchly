@@ -1,0 +1,21 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="BgBrush" Color="#F2F3F7"/>
+    <SolidColorBrush x:Key="NavBrush" Color="#E9EBF1"/>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Surface2Brush" Color="#F5F6FA"/>
+    <SolidColorBrush x:Key="Surface3Brush" Color="#E8EAF0"/>
+    <SolidColorBrush x:Key="BorderBrush" Color="#DADDE5"/>
+    <SolidColorBrush x:Key="BorderStrongBrush" Color="#C3C8D3"/>
+    <SolidColorBrush x:Key="HoverBrush" Color="#000000" Opacity="0.05"/>
+    <SolidColorBrush x:Key="PressedBrush" Color="#000000" Opacity="0.09"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#1A1C22"/>
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#586070"/>
+    <SolidColorBrush x:Key="TextFaintBrush" Color="#8990A0"/>
+    <SolidColorBrush x:Key="SuccessBrush" Color="#16A06A"/>
+    <SolidColorBrush x:Key="WarningBrush" Color="#C77D0A"/>
+    <SolidColorBrush x:Key="DangerBrush" Color="#D63A4B"/>
+    <SolidColorBrush x:Key="ShadowBrush" Color="#000000" Opacity="0.25"/>
+    <SolidColorBrush x:Key="TrackBrush" Color="#DDE0E8"/>
+    <Color x:Key="ShadowColor">#000000</Color>
+</ResourceDictionary>

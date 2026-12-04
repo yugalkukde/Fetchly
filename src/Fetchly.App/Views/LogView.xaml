@@ -1,0 +1,69 @@
+<UserControl x:Class="Fetchly.App.Views.LogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid Margin="22,18,22,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="Log" Style="{StaticResource Heading}"/>
+                <TextBlock Text="Technical details about what Fetchly is doing. Useful when a download misbehaves." Style="{StaticResource Muted}" Margin="0,2,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <ComboBox x:Name="LevelBox" Width="130" SelectedIndex="1" SelectionChanged="Level_Changed">
+                    <ComboBoxItem Content="Debug and up"/>
+                    <ComboBoxItem Content="Info and up"/>
+                    <ComboBoxItem Content="Warnings"/>
+                    <ComboBoxItem Content="Errors only"/>
+                </ComboBox>
+                <Button Style="{StaticResource ToolButton}" Click="Copy_Click" Margin="8,0,0,0"><TextBlock Text="Copy"/></Button>
+                <Button Style="{StaticResource ToolButton}" Click="OpenFolder_Click"><TextBlock Text="Open log folder"/></Button>
+                <Button Style="{StaticResource DangerButton}" Click="Clear_Click" Margin="6,0,0,0"><TextBlock Text="Clear"/></Button>
+            </StackPanel>
+        </Grid>
+        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="22,0,22,22" ClipToBounds="True">
+            <ListBox x:Name="LogList" Margin="6" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" FontFamily="{StaticResource MonoFont}" FontSize="12">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Padding" Value="8,3"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border Padding="{TemplateBinding Padding}" Background="Transparent"><ContentPresenter/></Border>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Level}" Value="Debug">
+                                            <Setter Property="Foreground" Value="{DynamicResource TextFaintBrush}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Level}" Value="Warn">
+                                            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding Level}" Value="Error">
+                                            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+    </Grid>
+</UserControl>

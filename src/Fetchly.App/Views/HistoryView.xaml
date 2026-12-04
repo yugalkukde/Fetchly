@@ -1,0 +1,49 @@
+<UserControl x:Class="Fetchly.App.Views.HistoryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <Grid Margin="22,18,22,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="History" Style="{StaticResource Heading}"/>
+                <TextBlock Text="Everything you have downloaded with Fetchly." Style="{StaticResource Muted}" Margin="0,2,0,0"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button Style="{StaticResource ToolButton}" Click="Open_Click"><TextBlock Text="Open file"/></Button>
+                <Button Style="{StaticResource ToolButton}" Click="Folder_Click"><TextBlock Text="Show in folder"/></Button>
+                <Button Style="{StaticResource ToolButton}" Click="Again_Click"><TextBlock Text="Download again"/></Button>
+                <Button Style="{StaticResource ToolButton}" Click="RemoveEntries_Click"><TextBlock Text="Remove entries"/></Button>
+                <Button Style="{StaticResource DangerButton}" Click="Clear_Click" Margin="6,0,0,0"><TextBlock Text="Clear history"/></Button>
+            </StackPanel>
+        </Grid>
+        <Border Grid.Row="1" Style="{StaticResource Card}" Margin="22,0,22,22" ClipToBounds="True">
+            <Grid>
+                <DataGrid x:Name="HistoryGrid" ItemsSource="{Binding Manager.History.Entries}" MouseDoubleClick="Open_Click">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Name" Width="*" MinWidth="240">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Path}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Header="Package" Width="200" Binding="{Binding Package}"/>
+                        <DataGridTextColumn Header="Size" Width="110" Binding="{Binding SizeText}"/>
+                        <DataGridTextColumn Header="Finished" Width="170" Binding="{Binding FinishedAt, StringFormat={}{0:g}}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock x:Name="EmptyText" Text="No downloads yet" Style="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

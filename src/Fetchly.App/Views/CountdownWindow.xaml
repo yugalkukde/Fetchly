@@ -1,0 +1,15 @@
+<Window x:Class="Fetchly.App.Views.CountdownWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindow}" SizeToContent="WidthAndHeight" ResizeMode="NoResize" Title="Fetchly"
+        WindowStartupLocation="CenterOwner" Topmost="True" MinWidth="420">
+    <StackPanel Margin="28,26,28,24">
+        <TextBlock Text="All downloads are finished" FontSize="18" FontWeight="SemiBold"/>
+        <TextBlock x:Name="Message" Margin="0,10,0,0" Foreground="{DynamicResource TextMutedBrush}"/>
+        <ProgressBar x:Name="Bar" Margin="0,18,0,0" Height="6" Minimum="0"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+            <Button Content="Cancel" IsCancel="True" MinWidth="96" Margin="0,0,10,0"/>
+            <Button x:Name="NowBtn" Style="{StaticResource AccentButton}" MinWidth="110" Click="Now_Click"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

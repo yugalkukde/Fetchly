@@ -1,0 +1,32 @@
+<Window x:Class="Fetchly.App.Views.ScheduleEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindow}" Title="Schedule" Width="520" SizeToContent="Height" ResizeMode="NoResize"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="26,22,26,22">
+        <TextBlock Text="Schedule" FontSize="18" FontWeight="SemiBold"/>
+        <TextBlock Text="Name" Style="{StaticResource Caption}" Margin="0,14,0,5"/>
+        <TextBox x:Name="NameBox"/>
+        <TextBlock Text="What should happen" Style="{StaticResource Caption}" Margin="0,12,0,5"/>
+        <ComboBox x:Name="KindBox" SelectedIndex="0" SelectionChanged="Kind_Changed">
+            <ComboBoxItem Content="Downloads are only allowed during this window"/>
+            <ComboBoxItem Content="Limit the speed during this window"/>
+        </ComboBox>
+        <StackPanel x:Name="LimitPanel" Visibility="Collapsed">
+            <TextBlock Text="Speed limit (KB/s)" Style="{StaticResource Caption}" Margin="0,12,0,5"/>
+            <TextBox x:Name="LimitBox" Width="120" HorizontalAlignment="Left"/>
+        </StackPanel>
+        <TextBlock Text="Time window (24h, HH:mm). If the end is earlier than the start, the window runs past midnight." Style="{StaticResource Caption}" Margin="0,14,0,6"/>
+        <StackPanel Orientation="Horizontal">
+            <TextBox x:Name="StartBox" Width="90" TextAlignment="Center"/>
+            <TextBlock Text="to" VerticalAlignment="Center" Margin="12,0" Style="{StaticResource Muted}"/>
+            <TextBox x:Name="EndBox" Width="90" TextAlignment="Center"/>
+        </StackPanel>
+        <TextBlock Text="Days" Style="{StaticResource Caption}" Margin="0,14,0,6"/>
+        <WrapPanel x:Name="DaysPanel"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+            <Button Content="Cancel" IsCancel="True" MinWidth="90" Margin="0,0,10,0"/>
+            <Button Content="Save" Style="{StaticResource AccentButton}" IsDefault="True" MinWidth="100" Click="Save_Click"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

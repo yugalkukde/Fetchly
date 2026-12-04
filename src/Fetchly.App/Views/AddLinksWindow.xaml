@@ -1,0 +1,122 @@
+<Window x:Class="Fetchly.App.Views.AddLinksWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource AppWindow}" Title="Add links" Width="720" SizeToContent="Height" MaxHeight="900"
+        ResizeMode="NoResize" ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource NavBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="28,14">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Cancel" IsCancel="True" MinWidth="92" Margin="0,0,10,0" Click="Cancel_Click"/>
+                <Button x:Name="AddBtn" Content="Add links" Style="{StaticResource AccentButton}" IsDefault="False" MinWidth="120" Click="Add_Click"/>
+            </StackPanel>
+        </Border>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid Margin="28,24,28,22">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <TextBlock Text="Add links" FontSize="20" FontWeight="SemiBold"/>
+            <TextBlock Grid.Row="1" Text="Paste links, one per line — or a whole web page's text, Fetchly finds the links in it." Style="{StaticResource Muted}" Margin="0,4,0,14"/>
+
+            <Grid Grid.Row="2">
+                <TextBox x:Name="LinksBox" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                         MinHeight="120" MaxHeight="200" VerticalContentAlignment="Top" TextChanged="LinksBox_TextChanged" Padding="11,9"
+                         FontFamily="{StaticResource MonoFont}" FontSize="12.5" AllowDrop="True" PreviewDragOver="LinksBox_DragOver" PreviewDrop="LinksBox_Drop"/>
+                <TextBlock x:Name="Placeholder" Text="https://example.com/file.zip" IsHitTestVisible="False" Margin="14,11,0,0"
+                           Foreground="{DynamicResource TextFaintBrush}" FontFamily="{StaticResource MonoFont}" FontSize="12.5"/>
+            </Grid>
+
+            <Grid Grid.Row="3" Margin="0,8,0,0">
+                <TextBlock x:Name="CountText" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Style="{StaticResource GhostButton}" Click="Paste_Click" Padding="10,5">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE77F;" FontSize="13" Margin="0,0,7,0"/>
+                            <TextBlock Text="Paste"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource GhostButton}" Click="Import_Click" Padding="10,5">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE8E5;" FontSize="13" Margin="0,0,7,0"/>
+                            <TextBlock Text="Import file…"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="4" Margin="0,16,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="16"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" Grid.Column="0">
+                    <TextBlock Text="Package name" Style="{StaticResource Caption}" Margin="0,0,0,5"/>
+                    <TextBox x:Name="PackageBox" ToolTip="Leave empty to name packages automatically"/>
+                </StackPanel>
+                <StackPanel Grid.Row="0" Grid.Column="2">
+                    <TextBlock Text="Priority" Style="{StaticResource Caption}" Margin="0,0,0,5"/>
+                    <ComboBox x:Name="PriorityBox" SelectedIndex="2">
+                        <ComboBoxItem Content="Highest"/>
+                        <ComboBoxItem Content="High"/>
+                        <ComboBoxItem Content="Normal"/>
+                        <ComboBoxItem Content="Low"/>
+                        <ComboBoxItem Content="Lowest"/>
+                    </ComboBox>
+                </StackPanel>
+
+                <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,14,0,0">
+                    <TextBlock Text="Save to" Style="{StaticResource Caption}" Margin="0,0,0,5"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="FolderBox" ToolTip="Leave empty to use the default download folder (and one sub-folder per package if enabled in Settings)"/>
+                        <Button Grid.Column="1" Content="Browse…" Margin="8,0,0,0" Click="Browse_Click"/>
+                    </Grid>
+                    <TextBlock x:Name="FolderHint" Style="{StaticResource Caption}" Margin="0,5,0,0"/>
+                </StackPanel>
+
+                <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="0,14,0,0">
+                    <TextBlock Text="Archive password (optional)" Style="{StaticResource Caption}" Margin="0,0,0,5"/>
+                    <TextBox x:Name="PasswordBox" ToolTip="Used when extracting archives; separate several with ;"/>
+                </StackPanel>
+
+                <StackPanel Grid.Row="3" Grid.ColumnSpan="3" Margin="0,18,0,0">
+                    <CheckBox x:Name="DirectBox" Content="Skip Link Grabber – add straight to the download list" Margin="0,0,0,10"
+                              ToolTip="Links are still checked, but you won't have to confirm them"/>
+                    <CheckBox x:Name="StartBox" Content="Start downloading immediately" Margin="0,0,0,10"/>
+                    <CheckBox x:Name="ExtractBox" Content="Extract archives after download" Margin="0,0,0,10"/>
+                    <CheckBox x:Name="DeepBox" Content="Look for downloadable files inside web pages" ToolTip="When a link points to a web page, Fetchly scans it for files, video and audio"/>
+                </StackPanel>
+            </Grid>
+
+            <Expander Grid.Row="5" Header="Advanced" Margin="0,16,0,0" Foreground="{DynamicResource TextMutedBrush}">
+                <StackPanel Margin="0,10,0,0">
+                    <TextBlock Text="Referer" Style="{StaticResource Caption}" Margin="0,0,0,5"/>
+                    <TextBox x:Name="RefererBox"/>
+                    <TextBlock Text="Cookies (name=value; name2=value2)" Style="{StaticResource Caption}" Margin="0,12,0,5"/>
+                    <TextBox x:Name="CookieBox"/>
+                    <TextBlock Text="Comment" Style="{StaticResource Caption}" Margin="0,12,0,5"/>
+                    <TextBox x:Name="CommentBox"/>
+                </StackPanel>
+            </Expander>
+        </Grid>
+    </ScrollViewer>
+    </DockPanel>
+</Window>
