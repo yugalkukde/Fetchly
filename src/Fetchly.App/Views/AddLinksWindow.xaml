@@ -23,13 +23,13 @@
             </Grid.RowDefinitions>
 
             <TextBlock Text="Add links" FontSize="20" FontWeight="SemiBold"/>
-            <TextBlock Grid.Row="1" Text="Paste links, one per line — or a whole web page's text, Fetchly finds the links in it." Style="{StaticResource Muted}" Margin="0,4,0,14"/>
+            <TextBlock Grid.Row="1" Text="Paste links, magnet links or whole web page text – Fetchly finds the links in it. Import adds .torrent files." Style="{StaticResource Muted}" Margin="0,4,0,14"/>
 
             <Grid Grid.Row="2">
                 <TextBox x:Name="LinksBox" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                          MinHeight="120" MaxHeight="200" VerticalContentAlignment="Top" TextChanged="LinksBox_TextChanged" Padding="11,9"
                          FontFamily="{StaticResource MonoFont}" FontSize="12.5" AllowDrop="True" PreviewDragOver="LinksBox_DragOver" PreviewDrop="LinksBox_Drop"/>
-                <TextBlock x:Name="Placeholder" Text="https://example.com/file.zip" IsHitTestVisible="False" Margin="14,11,0,0"
+                <TextBlock x:Name="Placeholder" Text="https://example.com/file.zip   or   magnet:?xt=urn:btih:…" IsHitTestVisible="False" Margin="14,11,0,0"
                            Foreground="{DynamicResource TextFaintBrush}" FontFamily="{StaticResource MonoFont}" FontSize="12.5"/>
             </Grid>
 

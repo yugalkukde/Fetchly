@@ -177,6 +177,18 @@ public partial class DownloadsView : UserControl
             Mi("Up", "", () => Reorder(sel, MoveDirection.Up)),
             Mi("Down", "", () => Reorder(sel, MoveDirection.Down)),
             Mi("To bottom", "", () => Reorder(sel, MoveDirection.Bottom))));
+        var torrents = sel.Where(i => i.Kind == DownloadKind.Torrent).ToList();
+        if (torrents.Count > 0)
+        {
+            m.Items.Add(new Separator());
+            var finishedTorrents = torrents.Where(i => i.State == DownloadState.Finished).ToList();
+            bool seedingNow = torrents.Any(i => Manager.IsItemRunning(i) && i.IsSeeding);
+            m.Items.Add(Mi(seedingNow ? "Stop seeding" : "Start seeding", seedingNow ? "\uE71A" : "\uE768",
+                () => { if (seedingNow) Manager.StopSeeding(finishedTorrents); else Manager.StartSeeding(finishedTorrents); }, finishedTorrents.Count > 0));
+            m.Items.Add(Mi("Seeding rules…", "\uE713", () => EditSeedRules(torrents)));
+            m.Items.Add(Mi("Choose files to download…", "\uE8B7", () => ChooseTorrentFiles(one!), one is { Kind: DownloadKind.Torrent } && one.State != DownloadState.Finished));
+            m.Items.Add(Mi("Copy magnet link", "\uE8C8", () => CopyText(MagnetOf(one!)), one is { Kind: DownloadKind.Torrent }));
+        }
         m.Items.Add(new Separator());
         m.Items.Add(Mi("Open file", "", () => Shell.OpenFile(one?.TargetPath), one is { State: DownloadState.Finished }));
         m.Items.Add(Mi("Show in folder", "", () => Shell.OpenFolder(one?.TargetPath ?? one?.Package?.Folder), one != null));
@@ -264,6 +276,36 @@ public partial class DownloadsView : UserControl
         var n = Dialogs.Input(Window.GetWindow(this), "Rename file", "New file name", item.DisplayName);
         if (string.IsNullOrWhiteSpace(n)) return;
         if (!Manager.Rename(item, n, out var err)) Dialogs.Error(Window.GetWindow(this), "Could not rename", err ?? "Unknown error");
+    }
+
+    private static string MagnetOf(DownloadItem i)
+        => TorrentLinks.IsMagnet(i.Url) ? i.Url : "magnet:?xt=urn:btih:" + i.InfoHash + "&dn=" + Uri.EscapeDataString(i.DisplayName);
+
+    private async void ChooseTorrentFiles(DownloadItem item)
+    {
+        var owner = Window.GetWindow(this);
+        if (string.IsNullOrEmpty(item.TorrentFilePath) || !File.Exists(item.TorrentFilePath))
+        {
+            Dialogs.Info(owner, "The file list is not known yet", "Fetchly learns the files of a magnet link from its peers. Start the torrent, wait until it shows its name and size, then try again.");
+            return;
+        }
+        List<TorrentFileEntry> files;
+        try { files = await TorrentLinks.ListFilesAsync(item.TorrentFilePath!); }
+        catch (Exception ex) { Dialogs.Error(owner, "Could not read the torrent", ex.Message); return; }
+        var dlg = new TorrentFilesWindow(item, files) { Owner = owner };
+        if (dlg.ShowDialog() != true) return;
+        var skip = item.TorrentSkippedFiles.ToHashSet();
+        item.TotalSize = files.Where(f => !skip.Contains(f.Index)).Sum(f => f.Length);
+        await Manager.ApplyTorrentFilesAsync(item);
+    }
+
+    private void EditSeedRules(List<DownloadItem> torrents)
+    {
+        var dlg = new SeedRulesWindow(torrents, VM.Settings) { Owner = Window.GetWindow(this) };
+        if (dlg.ShowDialog() != true) return;
+        var toSeed = torrents.Where(i => i.State == DownloadState.Finished && !Manager.IsItemRunning(i)
+                                         && TorrentSeedPolicy.Resolve(VM.Settings, i).Mode != SeedMode.Never).ToList();
+        if (toSeed.Count > 0) Manager.StartSeeding(toSeed);
     }
 
     private async void SetChecksum(DownloadItem item)

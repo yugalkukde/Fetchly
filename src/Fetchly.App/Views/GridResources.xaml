@@ -67,8 +67,14 @@
                 <ColumnDefinition Width="34"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <TextBlock Style="{StaticResource Icon}" Text="{Binding DisplayName, Converter={StaticResource FileIcon}}"
-                       Foreground="{DynamicResource TextMutedBrush}" FontSize="18" HorizontalAlignment="Left"/>
+            <TextBlock Style="{StaticResource Icon}" Foreground="{DynamicResource TextMutedBrush}" FontSize="18" HorizontalAlignment="Left">
+                <TextBlock.Text>
+                    <MultiBinding Converter="{StaticResource FileIconMulti}">
+                        <Binding Path="DisplayName"/>
+                        <Binding Path="Kind"/>
+                    </MultiBinding>
+                </TextBlock.Text>
+            </TextBlock>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayName}"/>
                 <TextBlock Text="{Binding Host}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>

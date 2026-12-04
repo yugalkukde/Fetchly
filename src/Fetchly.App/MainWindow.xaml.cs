@@ -147,7 +147,7 @@ public partial class MainWindow : Window
                     foreach (var r in LinkImport.FromFile(a))
                     {
                         r.Source = "File";
-                        if (LinkParser.ExtractUrls(r.Text).Count > 0) _vm.AddLinks(r);
+                        if (LinkParser.ExtractUrls(r.Text).Count > 0 || r.TorrentFiles.Count > 0) _vm.AddLinks(r);
                     }
                 }
                 catch (Exception ex) { _vm.Toast($"Could not read {Path.GetFileName(a)}: {ex.Message}", true); }

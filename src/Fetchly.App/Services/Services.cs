@@ -255,7 +255,7 @@ public sealed class ClipboardMonitor : IDisposable
         foreach (var u in LinkParser.ExtractUrls(text))
         {
             if (!Uri.TryCreate(u, UriKind.Absolute, out var uri)) continue;
-            bool looksLikeFile = uri.Scheme is "ftp" or "ftps" || FileNameUtil.HasKnownFileExtension(uri.AbsolutePath) || uri.AbsolutePath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase);
+            bool looksLikeFile = uri.Scheme is "ftp" or "ftps" or "magnet" || FileNameUtil.HasKnownFileExtension(uri.AbsolutePath) || uri.AbsolutePath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase);
             if (!looksLikeFile) continue;
             if (_seen.Add(u)) res.Add(u);
         }
@@ -366,7 +366,9 @@ public static class Shell
 
     public static void OpenFile(string? path)
     {
-        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+        if (string.IsNullOrEmpty(path)) return;
+        if (Directory.Exists(path)) { OpenFolder(path); return; }       // multi-file torrents are folders
+        if (!File.Exists(path)) return;
         try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
         catch (Exception ex) { Log.Warn("Could not open file: " + ex.Message); }
     }

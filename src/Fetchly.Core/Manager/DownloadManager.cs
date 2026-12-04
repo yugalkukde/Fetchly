@@ -81,7 +81,27 @@ public sealed class DownloadManager : ObservableObject, IDisposable
         public DateTime Started = DateTime.UtcNow;
         public bool StoppedBySchedule;
         public bool Removing;
+        public bool EarlyFinished;        // torrent: payload complete, job keeps seeding
+        public bool SeedOnly;
+        public Task? FinishTask;
+        public long Counted;              // bytes of this job already added to the session / lifetime totals
     }
+
+    private bool _lifetimeDirty;
+
+    /// <summary>Adds the bytes a job transferred since the last call to the session and lifetime counters (live, not only on completion).</summary>
+    private void CountBytes(Running r, long bytesDone)
+    {
+        long delta = bytesDone - r.Counted;
+        if (delta == 0) return;
+        if (delta < 0) { r.Counted = bytesDone; return; }      // the job restarted from zero: count the re-download again
+        r.Counted = bytesDone;
+        lock (_runLock) SessionBytes += delta;
+        _s.LifetimeBytes += delta;
+        _lifetimeDirty = true;
+    }
+
+    private static bool IsSeedingRun(Running r) => r.Job is TorrentDownloadJob { IsSeeding: true };
 
     private readonly AppSettings _s;
     private readonly HttpClientProvider _http;
@@ -102,6 +122,7 @@ public sealed class DownloadManager : ObservableObject, IDisposable
     public PackageList List { get; } = new();
     public RateLimiter GlobalLimiter { get; } = new();
     public HistoryStore History { get; }
+    public TorrentService Torrents { get; }
 
     public event Action<DownloadItem>? ItemFinished;
     public event Action<DownloadItem>? ItemFailed;
@@ -115,6 +136,7 @@ public sealed class DownloadManager : ObservableObject, IDisposable
         _listPath = listPath ?? AppPaths.File("downloads.json");
         History = history ?? new HistoryStore();
         List.StructureChanged += () => _dirty = true;
+        Torrents = new TorrentService(settings, () => GlobalLimiter.BytesPerSecond);
     }
 
     // ------------------------------------------------------------ observable state
@@ -124,6 +146,8 @@ public sealed class DownloadManager : ObservableObject, IDisposable
     private long _totalSpeed; private int _activeCount; private long _sessionBytes;
     private long _remaining; private TimeSpan? _queueEta; private bool _scheduleBlocked; private long _effectiveLimit;
     public long TotalSpeed { get => _totalSpeed; private set => Set(ref _totalSpeed, value); }
+    private long _totalUpload;
+    public long TotalUploadSpeed { get => _totalUpload; private set => Set(ref _totalUpload, value); }
     public int ActiveCount { get => _activeCount; private set => Set(ref _activeCount, value); }
     public long SessionBytes { get => _sessionBytes; private set => Set(ref _sessionBytes, value); }
     public long RemainingBytes { get => _remaining; private set => Set(ref _remaining, value); }
@@ -148,6 +172,53 @@ public sealed class DownloadManager : ObservableObject, IDisposable
     {
         if (_loop != null) return;
         _loop = Task.Run(() => LoopAsync(_lifetime.Token));
+        if (_s.TorrentResumeSeeding) ResumeSeeding();
+    }
+
+    /// <summary>Continues seeding finished torrents whose seeding goal has not been reached yet.</summary>
+    public void ResumeSeeding()
+    {
+        foreach (var i in List.SnapshotItems())
+            if (CanSeed(i)) StartJob(i, seedOnly: true);
+    }
+
+    private bool CanSeed(DownloadItem i)
+        => i.Kind == DownloadKind.Torrent && i.State == DownloadState.Finished && i.Enabled && !i.SeedingComplete
+           && !IsItemRunning(i) && !TorrentSeedPolicy.IsReached(TorrentSeedPolicy.Resolve(_s, i), i.TorrentUploaded / (double)Math.Max(1, i.TotalSize), i.SeedSeconds);
+
+    /// <summary>Start (or restart) seeding for finished torrents, ignoring a reached goal until it is evaluated again.</summary>
+    public void StartSeeding(IEnumerable<DownloadItem> items)
+    {
+        foreach (var i in items)
+        {
+            if (i.Kind != DownloadKind.Torrent || i.State != DownloadState.Finished || IsItemRunning(i)) continue;
+            i.SeedingComplete = false;
+            StartJob(i, seedOnly: true);
+        }
+        _dirty = true;
+    }
+
+    /// <summary>Stop seeding; it is not resumed automatically afterwards.</summary>
+    public void StopSeeding(IEnumerable<DownloadItem> items)
+    {
+        foreach (var i in items)
+        {
+            if (i.Kind != DownloadKind.Torrent) continue;
+            i.SeedingComplete = true;
+            Running? r;
+            lock (_runLock) _running.TryGetValue(i.Id, out r);
+            if (r != null && (r.EarlyFinished || r.SeedOnly)) r.Cts.Cancel();
+        }
+        _dirty = true;
+    }
+
+    /// <summary>Re-applies the user's file selection to a running torrent.</summary>
+    public async Task ApplyTorrentFilesAsync(DownloadItem item)
+    {
+        Running? r;
+        lock (_runLock) _running.TryGetValue(item.Id, out r);
+        if (r?.Job is TorrentDownloadJob tj) await tj.ApplyFileSelectionAsync().ConfigureAwait(false);
+        _dirty = true;
     }
 
     private async Task LoopAsync(CancellationToken ct)
@@ -171,6 +242,7 @@ public sealed class DownloadManager : ObservableObject, IDisposable
         foreach (var i in List.SnapshotItems())
             if (i.State == DownloadState.Stopped && i.Enabled) i.State = DownloadState.Queued;
         IsRunning = true;
+        ResumeSeeding();
         Wake();
     }
 
@@ -195,6 +267,7 @@ public sealed class DownloadManager : ObservableObject, IDisposable
         try { Task.WaitAll(tasks.ToArray(), TimeSpan.FromSeconds(8)); } catch { }
         _lifetime.Cancel();
         try { _loop?.Wait(1000); } catch { }
+        try { Torrents.Dispose(); } catch { }
         SaveNow();
     }
 
@@ -220,7 +293,9 @@ public sealed class DownloadManager : ObservableObject, IDisposable
 
     public bool IsItemRunning(DownloadItem i) { lock (_runLock) return _running.ContainsKey(i.Id); }
 
-    public int RunningCount { get { lock (_runLock) return _running.Count; } }
+    /// <summary>Jobs that occupy a download slot (seeding torrents do not).</summary>
+    public int RunningCount { get { lock (_runLock) return _running.Values.Count(r => !IsSeedingRun(r)); } }
+    public int SeedingCount { get { lock (_runLock) return _running.Values.Count(IsSeedingRun); } }
 
     // ------------------------------------------------------------ schedule helpers
 
@@ -331,7 +406,8 @@ public sealed class DownloadManager : ObservableObject, IDisposable
         foreach (var i in list)
         {
             DeletePartial(i);
-            if (deleteFinishedFile && i.State == DownloadState.Finished && !string.IsNullOrEmpty(i.TargetPath)) TryDelete(i.TargetPath!);
+            if (i.Kind == DownloadKind.Torrent) { DeleteTorrentData(i, deleteFinishedFile); i.TorrentUploaded = 0; i.SeedSeconds = 0; i.SeedingComplete = false; i.UploadSpeed = 0; i.IsSeeding = false; i.TorrentInfo = null; }
+            else if (deleteFinishedFile && i.State == DownloadState.Finished && !string.IsNullOrEmpty(i.TargetPath)) TryDelete(i.TargetPath!);
             i.TargetPath = null;
             i.Downloaded = 0;
             i.Speed = 0; i.Eta = null; i.Segments = null; i.Connections = 0;
@@ -352,7 +428,8 @@ public sealed class DownloadManager : ObservableObject, IDisposable
         foreach (var i in list)
         {
             DeletePartial(i);
-            if (deleteFiles && !string.IsNullOrEmpty(i.TargetPath)) TryDelete(i.TargetPath!);
+            if (i.Kind == DownloadKind.Torrent) DeleteTorrentData(i, deleteFiles);
+            else if (deleteFiles && !string.IsNullOrEmpty(i.TargetPath)) TryDelete(i.TargetPath!);
         }
         _dirty = true;
     }
@@ -411,6 +488,26 @@ public sealed class DownloadManager : ObservableObject, IDisposable
         catch (Exception ex) { error = ex.Message; return false; }
     }
 
+    /// <summary>Removes the engine's resume data and, optionally, the downloaded files (single file or the torrent's folder).</summary>
+    private void DeleteTorrentData(DownloadItem i, bool deleteFiles)
+    {
+        try
+        {
+            if (deleteFiles && !string.IsNullOrEmpty(i.TargetPath))
+            {
+                if (Directory.Exists(i.TargetPath)) Directory.Delete(i.TargetPath, true);
+                else TryDelete(i.TargetPath!);
+            }
+            if (!string.IsNullOrEmpty(i.InfoHash))
+            {
+                foreach (var f in Directory.EnumerateFiles(AppPaths.File("torrent-cache"), "*" + i.InfoHash + "*", SearchOption.AllDirectories)) TryDelete(f);
+                if (deleteFiles && !string.IsNullOrEmpty(i.TorrentFilePath)) TryDelete(i.TorrentFilePath!);
+            }
+            if (deleteFiles) i.TorrentFilePath = null;
+        }
+        catch (Exception ex) { Log.Warn("Could not delete torrent data: " + ex.Message); }
+    }
+
     private static void TryDelete(string p) { try { if (File.Exists(p)) File.Delete(p); } catch { } }
 
     private static void DeletePartial(DownloadItem i)
@@ -440,8 +537,8 @@ public sealed class DownloadManager : ObservableObject, IDisposable
         var perHost = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         lock (_runLock)
         {
-            normalActive = _running.Values.Count(r => !r.Force);
-            foreach (var r in _running.Values) perHost[r.Job.Item.Host] = perHost.GetValueOrDefault(r.Job.Item.Host) + 1;
+            normalActive = _running.Values.Count(r => !r.Force && !IsSeedingRun(r));
+            foreach (var r in _running.Values.Where(r => !IsSeedingRun(r))) perHost[r.Job.Item.Host] = perHost.GetValueOrDefault(r.Job.Item.Host) + 1;
         }
 
         var candidates = items.Where(i => i.Enabled
@@ -466,10 +563,12 @@ public sealed class DownloadManager : ObservableObject, IDisposable
 
     private static DownloadKind ResolveKind(DownloadItem i)
     {
+        if (TorrentLinks.IsMagnet(i.Url) || !string.IsNullOrEmpty(i.TorrentFilePath)) return DownloadKind.Torrent;
         if (Uri.TryCreate(i.Url, UriKind.Absolute, out var u))
         {
             if (u.Scheme is "ftp" or "ftps") return DownloadKind.Ftp;
             if (u.AbsolutePath.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase)) return DownloadKind.Hls;
+            if (u.AbsolutePath.EndsWith(".torrent", StringComparison.OrdinalIgnoreCase)) return DownloadKind.Torrent;
         }
         return i.Kind;
     }
@@ -499,7 +598,7 @@ public sealed class DownloadManager : ObservableObject, IDisposable
         return _s.DownloadFolder;
     }
 
-    private bool StartJob(DownloadItem item)
+    private bool StartJob(DownloadItem item, bool seedOnly = false)
     {
         Running? run = null;
         lock (_runLock)
@@ -521,21 +620,37 @@ public sealed class DownloadManager : ObservableObject, IDisposable
                 ReadTimeout = TimeSpan.FromSeconds(_s.ReadTimeoutSeconds),
                 ExistsPolicy = _s.FileExists,
                 SetFileTime = _s.SetFileTimeFromServer,
-                IsPathReserved = path => IsReservedByOther(item, path)
+                IsPathReserved = path => IsReservedByOther(item, path),
+                Settings = _s,
+                Torrent = Torrents
             };
             DownloadJob job = item.Kind switch
             {
                 DownloadKind.Hls => new HlsDownloadJob(ctx),
                 DownloadKind.Ftp => new FtpDownloadJob(ctx),
+                DownloadKind.Torrent => new TorrentDownloadJob(ctx) { SeedOnly = seedOnly },
                 _ => new HttpDownloadJob(ctx)
             };
-            run = new Running { Job = job, Cts = new CancellationTokenSource(), Force = item.ForceStart, LastTicks = Environment.TickCount64 };
+            run = new Running { Job = job, Cts = new CancellationTokenSource(), Force = item.ForceStart || seedOnly, SeedOnly = seedOnly, Counted = Math.Max(0, item.Downloaded), LastTicks = Environment.TickCount64 };
             _running[item.Id] = run;
         }
         item.Error = null;
         item.RetryAt = null;
-        item.State = DownloadState.Connecting;
+        if (!seedOnly) item.State = DownloadState.Connecting;
         var r = run!;
+        if (r.Job is TorrentDownloadJob tj)
+        {
+            // the files are complete: mark the link finished now, the job carries on seeding
+            tj.PayloadCompleted += () =>
+            {
+                r.EarlyFinished = true;
+                r.FinishTask = Task.Run(async () =>
+                {
+                    await FinishItem(item, tj.BytesDone).ConfigureAwait(false);
+                    CheckQueueFinished();          // seeding does not keep the queue "running"
+                });
+            };
+        }
         r.Task = Task.Run(async () =>
         {
             JobResult result;
@@ -563,9 +678,13 @@ public sealed class DownloadManager : ObservableObject, IDisposable
         // reported finished (and the app cannot exit) while post-processing is still running.
         if (res.Outcome != JobOutcome.Completed) lock (_runLock) _running.Remove(item.Id);
         long bytes = r.Job.BytesDone;
+        CountBytes(r, bytes);
         item.Speed = 0; item.Eta = null; item.Connections = 0; item.Segments = null;
         item.ForceStart = false;
         _dirty = true;
+        if (r.FinishTask != null) { try { await r.FinishTask.ConfigureAwait(false); } catch (Exception ex) { Log.Error("Finishing torrent failed", ex); } }
+        bool keepFinished = r.EarlyFinished || (r.SeedOnly && res.Outcome != JobOutcome.Failed);
+        if (r.Job is TorrentDownloadJob) { item.UploadSpeed = 0; item.IsSeeding = false; }
 
         switch (res.Outcome)
         {
@@ -573,15 +692,17 @@ public sealed class DownloadManager : ObservableObject, IDisposable
                 {
                     item.Downloaded = item.TotalSize >= 0 ? item.TotalSize : bytes;
                     item.SizeEstimated = false;
-                    try { await FinishItem(item, bytes).ConfigureAwait(false); }
+                    try { if (!keepFinished) await FinishItem(item, bytes).ConfigureAwait(false); }
                     finally
                     {
                         lock (_runLock) _running.Remove(item.Id);
                         item.Segments = null; item.Speed = 0; item.Connections = 0;
                     }
+                    if (r.Job is TorrentDownloadJob && _s.TorrentRemoveWhenSeeded && item.SeedingComplete && item.State == DownloadState.Finished) List.RemoveItems(new[] { item });
                     break;
                 }
             case JobOutcome.Stopped:
+                if (keepFinished) break;               // seeding was stopped: the download itself stays finished
                 item.Downloaded = bytes > 0 ? bytes : item.Downloaded;
                 if (r.Removing) break;
                 item.State = r.StoppedBySchedule ? DownloadState.Queued : DownloadState.Stopped;
@@ -596,6 +717,7 @@ public sealed class DownloadManager : ObservableObject, IDisposable
                 item.Error = res.Error;
                 break;
             default:
+                if (r.EarlyFinished) { item.Detail = "seeding stopped: " + res.Error; break; }
                 item.Downloaded = bytes > 0 ? bytes : item.Downloaded;
                 item.Error = res.Error;
                 if (res.Retryable && item.RetryCount < _s.AutoRetryCount)
@@ -650,9 +772,6 @@ public sealed class DownloadManager : ObservableObject, IDisposable
         item.RetryCount = 0;
         item.State = DownloadState.Finished;
         _finishedThisRun++;
-        lock (_runLock) SessionBytes += Math.Max(0, bytes);
-        _s.LifetimeBytes += Math.Max(0, bytes);
-        _s.Touch();
         History.Add(new HistoryEntry
         {
             FileName = item.FileName ?? item.DisplayName,
@@ -768,6 +887,7 @@ public sealed class DownloadManager : ObservableObject, IDisposable
             r.SpeedEma = r.SpeedEma <= 0 ? inst : r.SpeedEma * 0.65 + inst * 0.35;
             r.LastBytes = b; r.LastTicks = ticks;
 
+            CountBytes(r, b);
             if (item.State == DownloadState.Connecting && b > 0) item.State = DownloadState.Downloading;
             item.Downloaded = b;
             long sp = item.State == DownloadState.Downloading ? (long)r.SpeedEma : 0;
@@ -777,6 +897,9 @@ public sealed class DownloadManager : ObservableObject, IDisposable
             if (sp > 0 && item.TotalSize > b) item.Eta = TimeSpan.FromSeconds((double)(item.TotalSize - b) / sp); else item.Eta = null;
             if (_tickCounter % 2 == 0) item.Segments = r.Job.GetSegments();
         }
+        if (_lifetimeDirty && _tickCounter % 20 == 0) { _lifetimeDirty = false; _s.Touch(); }       // persist the lifetime total every ~5 s
+        TotalUploadSpeed = rs.Where(r => r.Job is TorrentDownloadJob).Sum(r => r.Job.Item.UploadSpeed);
+        if (rs.Count > 0 && Torrents.ActiveCount > 0) _ = Torrents.RefreshRatesAsync();
 
         // waiting items: refresh the "retry in Ns" text
         var all = List.SnapshotItems();

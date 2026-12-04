@@ -8,7 +8,7 @@ namespace Fetchly.Core;
 public static class LinkParser
 {
     private static readonly Regex UrlRx = new(
-        @"(?<![A-Za-z0-9])(?:(?:https?|ftps?)://|www\.)[^\s<>""'`\[\]{}|\\^]+",
+        @"(?<![A-Za-z0-9])(?:(?:https?|ftps?)://|www\.|magnet:\?)[^\s<>""'`\[\]{}|\\^]+",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>Finds all http(s)/ftp(s) URLs in arbitrary text (plain text, HTML, logs...).</summary>
@@ -53,6 +53,7 @@ public static class LinkParser
         user = password = null;
         if (string.IsNullOrWhiteSpace(url)) return null;
         url = url.Trim();
+        if (url.StartsWith("magnet:", StringComparison.OrdinalIgnoreCase)) return TorrentLinks.TryParseMagnet(url, out _) ? url : null;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return null;
         var scheme = u.Scheme.ToLowerInvariant();
         if (scheme is not ("http" or "https" or "ftp" or "ftps")) return null;
@@ -103,6 +104,7 @@ public static class LinkImport
         var fi = new FileInfo(path);
         if (!fi.Exists) throw new FileNotFoundException("File not found", path);
         if (fi.Length > MaxFile) throw new IOException("File is too large to import");
+        if (fi.Extension.Equals(".torrent", StringComparison.OrdinalIgnoreCase)) return new List<AddLinksRequest> { new() { TorrentFiles = { path } } };
         var text = File.ReadAllText(path);
         if (fi.Extension.Equals(".crawljob", StringComparison.OrdinalIgnoreCase)) return ParseCrawlJob(text);
         return new List<AddLinksRequest> { new() { Text = text } };
@@ -111,7 +113,7 @@ public static class LinkImport
     public static bool IsImportable(string path)
     {
         var e = Path.GetExtension(path).ToLowerInvariant();
-        return e is ".txt" or ".crawljob" or ".html" or ".htm" or ".url" or ".metalink" or ".meta4" or ".lst" or ".csv" or ".log" or ".md";
+        return e is ".txt" or ".crawljob" or ".torrent" or ".html" or ".htm" or ".url" or ".metalink" or ".meta4" or ".lst" or ".csv" or ".log" or ".md";
     }
 
     /// <summary>JDownloader folder-watch format: JSON (array or object) or the legacy key=value format.</summary>

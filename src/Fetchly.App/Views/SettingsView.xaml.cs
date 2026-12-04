@@ -40,6 +40,8 @@ public partial class SettingsView : UserControl
         WatchList.ItemsSource = _watch;
         AccountList.ItemsSource = VM.Accounts.Accounts;
         PasswordsBox.Text = string.Join(Environment.NewLine, S.ExtractPasswords);
+        TrackersBox.Text = string.Join(Environment.NewLine, S.TorrentExtraTrackers);
+        PeersBox.Text = string.Join(Environment.NewLine, S.TorrentExtraPeers);
         ProxyPass.Password = S.ProxyPassword;
         var v = typeof(App).Assembly.GetName().Version;
         VersionText.Text = $"Version {v?.Major}.{v?.Minor}.{v?.Build}";
@@ -53,15 +55,16 @@ public partial class SettingsView : UserControl
     {
         CnlStatus.Text = "Click'n'Load: " + VM.Services.Remote.CnlStatus;
         ApiStatus.Text = "API: " + VM.Services.Remote.ApiStatus;
+        TorrentStatusText.Text = "BitTorrent engine: " + VM.Manager.Torrents.Status;
     }
 
     private void Categories_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (!IsLoaded && Sec0 == null) return;
-        var panels = new[] { Sec0, Sec1, Sec2, Sec3, Sec4, Sec5, Sec6, Sec7, Sec8, Sec9, Sec10 };
+        var panels = new[] { Sec0, Sec1, SecT, Sec2, Sec3, Sec4, Sec5, Sec6, Sec7, Sec8, Sec9, Sec10 };
         for (int i = 0; i < panels.Length; i++)
             if (panels[i] != null) panels[i].Visibility = i == Categories.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
-        if (Categories.SelectedIndex == 8) RefreshStatus();
+        if (Categories.SelectedIndex is 2 or 9) RefreshStatus();
     }
 
     // ---------------------------------------------------------------- general
@@ -70,6 +73,20 @@ public partial class SettingsView : UserControl
     {
         var f = Dialogs.PickFolder(Window.GetWindow(this), S.DownloadFolder, "Default download folder");
         if (f != null) S.DownloadFolder = f;
+    }
+
+    private void Peers_LostFocus(object sender, RoutedEventArgs e)
+    {
+        S.TorrentExtraPeers = PeersBox.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => t.Trim()).Where(t => t.Contains(':')).ToList();
+        S.Touch();
+    }
+
+    private void Trackers_LostFocus(object sender, RoutedEventArgs e)
+    {
+        S.TorrentExtraTrackers = TrackersBox.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => t.Trim()).Where(t => Uri.TryCreate(t, UriKind.Absolute, out _)).ToList();
+        S.Touch();
     }
 
     private void ProxyPass_LostFocus(object sender, RoutedEventArgs e) => S.ProxyPassword = ProxyPass.Password;

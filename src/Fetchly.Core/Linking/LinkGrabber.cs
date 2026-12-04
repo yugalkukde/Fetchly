@@ -1,4 +1,5 @@
 using System.Net;
+using MonoTorrent;
 using System.Net.Http.Headers;
 using System.Text.RegularExpressions;
 
@@ -22,6 +23,8 @@ public sealed class AddLinksRequest
     public string? Comment { get; set; }
     public bool Enabled { get; set; } = true;
     public string? Source { get; set; }
+    /// <summary>Local .torrent files to add.</summary>
+    public List<string> TorrentFiles { get; set; } = new();
 }
 
 public sealed record AddResult(int Added, int Duplicates, int Filtered, int Offline, int EmptyPages)
@@ -90,16 +93,20 @@ public sealed class LinkGrabber
             var n = LinkParser.Normalize(u, out _, out _);
             if (n != null && seen.Add(n)) urls.Add(u);
         }
-        if (urls.Count == 0) return new AddResult(0, 0, 0, 0, 0);
+        if (urls.Count == 0 && req.TorrentFiles.Count == 0) return new AddResult(0, 0, 0, 0, 0);
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, _cts.Token);
         var batch = new Batch { Req = req, Ct = linked.Token };
-        foreach (var i in List.SnapshotItems()) batch.Known.Add(i.Url);
-        foreach (var i in _dm.List.SnapshotItems()) batch.Known.Add(i.Url);
+        foreach (var i in List.SnapshotItems().Concat(_dm.List.SnapshotItems()))
+        {
+            batch.Known.Add(i.Url);
+            if (!string.IsNullOrEmpty(i.InfoHash)) batch.Known.Add("btih:" + i.InfoHash);
+        }
 
         if (Interlocked.Increment(ref _busy) == 1) BusyChanged?.Invoke(true);
         try
         {
+            foreach (var f in req.TorrentFiles) AddTorrentFile(batch, f);
             var tasks = urls.Select(u => ProcessUrl(batch, u, null, 0)).ToArray();
             await Task.WhenAll(tasks).ConfigureAwait(false);
         }
@@ -140,6 +147,29 @@ public sealed class LinkGrabber
         return rc;
     }
 
+    private void AddTorrentFile(Batch b, string path)
+    {
+        try
+        {
+            if (!TorrentLinks.TryLoadFile(path, out var tor, out var bytes))
+            {
+                Log.Warn("Not a valid .torrent file: " + path);
+                lock (b.Lock) b.Offline++;
+                return;
+            }
+            var hash = TorrentLinks.HashKey(tor.InfoHashes);
+            if (IsKnown(b, "btih:" + hash)) return;
+            var item = new DownloadItem
+            {
+                Url = TorrentLinks.MagnetFor(tor.InfoHashes, tor.Name), Kind = DownloadKind.Torrent, InfoHash = hash,
+                TorrentFilePath = TorrentLinks.SaveCopy(bytes, tor), FileName = FileNameUtil.Sanitize(tor.Name, hash), TotalSize = tor.Size,
+                Availability = Availability.Online, Priority = b.Req.Priority, Enabled = b.Req.Enabled, Comment = b.Req.Comment, State = DownloadState.Queued
+            };
+            AddResolvedItem(b, item, null);
+        }
+        catch (Exception ex) { Log.Warn("Could not add torrent " + path + ": " + ex.Message); }
+    }
+
     private bool IsKnown(Batch b, string url)
     {
         lock (b.Lock)
@@ -154,14 +184,16 @@ public sealed class LinkGrabber
     {
         var url = LinkParser.Normalize(rawUrl, out var user, out var pass);
         if (url == null) return;
-        if (IsKnown(b, url)) return;
+        MagnetLink? magnet = null;
+        if (TorrentLinks.IsMagnet(url) && !TorrentLinks.TryParseMagnet(url, out magnet)) return;
+        if (IsKnown(b, magnet != null ? "btih:" + TorrentLinks.HashKey(magnet.InfoHashes) : url)) return;
         await b.Gate.WaitAsync(b.Ct).ConfigureAwait(false);
         List<string>? children = null;
         string? title = null;
         try
         {
             b.Ct.ThrowIfCancellationRequested();
-            var uri = new Uri(url);
+            var uri = magnet != null ? new Uri("http://magnet.invalid/") : new Uri(url);
             var item = new DownloadItem
             {
                 Url = url, SourceUrl = sourcePage, Referer = b.Req.Referer ?? sourcePage, Cookies = SameHost(url, sourcePage) ? b.Req.Cookies : null,
@@ -170,7 +202,15 @@ public sealed class LinkGrabber
             };
             if (user != null) item.SetAuth(user, pass);
 
-            if (uri.Scheme is "ftp" or "ftps")
+            if (magnet != null)
+            {
+                item.Kind = DownloadKind.Torrent;
+                item.InfoHash = TorrentLinks.HashKey(magnet.InfoHashes);
+                item.FileName = FileNameUtil.Sanitize(magnet.Name, item.InfoHash);
+                if (magnet.Size is { } sz) item.TotalSize = sz;
+                item.Availability = Availability.Unknown;
+            }
+            else if (uri.Scheme is "ftp" or "ftps")
             {
                 item.Kind = DownloadKind.Ftp;
                 item.FileName = FileNameUtil.FromUri(uri);
@@ -184,7 +224,30 @@ public sealed class LinkGrabber
                 {
                     item.ContentType = probe.ContentType;
                     item.ResumeSupported = probe.AcceptsRanges;
-                    if (probe.IsHls)
+                    if (!probe.IsHtml && TorrentLinks.LooksLikeTorrentUrl(probe.FinalUri ?? uri, probe.ContentType))
+                    {
+                        var timeout = TimeSpan.FromSeconds(_s.ConnectTimeoutSeconds + _s.ReadTimeoutSeconds);
+                        try
+                        {
+                            var (tor, bytes) = await TorrentLinks.FetchAsync(_http.Web, uri, rc, timeout, b.Ct).ConfigureAwait(false);
+                            if (IsKnown(b, "btih:" + TorrentLinks.HashKey(tor.InfoHashes))) return;
+                            item.Kind = DownloadKind.Torrent;
+                            item.InfoHash = TorrentLinks.HashKey(tor.InfoHashes);
+                            item.TorrentFilePath = TorrentLinks.SaveCopy(bytes, tor);
+                            item.FileName = FileNameUtil.Sanitize(tor.Name, item.InfoHash);
+                            item.TotalSize = tor.Size;
+                            item.Availability = Availability.Online;
+                        }
+                        catch (FatalJobException ex)
+                        {
+                            item.Kind = DownloadKind.Torrent;
+                            item.FileName = FileNameUtil.FromUri(uri);
+                            item.Availability = ex.Offline ? Availability.Offline : Availability.Error;
+                            item.Error = ex.Message;
+                            if (ex.Offline) { item.State = DownloadState.Offline; lock (b.Lock) b.Offline++; }
+                        }
+                    }
+                    else if (probe.IsHls)
                     {
                         item.Kind = DownloadKind.Hls;
                         item.FileName = Path.GetFileNameWithoutExtension(probe.FileName ?? FileNameUtil.FromUri(uri)) + ".ts";
@@ -299,6 +362,11 @@ public sealed class LinkGrabber
             if (raw.StartsWith('#') || raw.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)
                 || raw.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return;
             if (!Uri.TryCreate(baseUri, raw, out var abs)) return;
+            if (abs.Scheme == "magnet")
+            {
+                if (TorrentLinks.TryParseMagnet(raw, out _) && seen.Add(raw)) found.Add(raw);
+                return;
+            }
             if (abs.Scheme is not ("http" or "https" or "ftp" or "ftps")) return;
             var path = abs.AbsolutePath;
             bool interesting = alwaysMedia || FileNameUtil.HasKnownFileExtension(path) || path.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase);
@@ -367,6 +435,7 @@ public sealed class LinkGrabber
         string key, name;
         if (!string.IsNullOrWhiteSpace(setPackage)) { name = Expand(setPackage, info, ArchiveNaming.PackageName(info.FileName)); key = "name:" + name; }
         else if (!string.IsNullOrWhiteSpace(req.PackageName)) { name = req.PackageName!.Trim(); key = "name:" + name; }
+        else if (item.Kind == DownloadKind.Torrent) { name = item.FileName ?? "Torrent"; key = "btih:" + item.InfoHash; }
         else if (item.SourceUrl != null) { name = pageTitle ?? (Uri.TryCreate(item.SourceUrl, UriKind.Absolute, out var su) ? su.Host : "Links"); key = "page:" + item.SourceUrl; }
         else { name = ArchiveNaming.PackageName(info.FileName); key = "grp:" + ArchiveNaming.GroupKey(info.FileName); }
         name = name.Trim();
@@ -375,6 +444,7 @@ public sealed class LinkGrabber
         string folder;
         if (!string.IsNullOrWhiteSpace(setFolder)) folder = Expand(setFolder, info, name);
         else if (!string.IsNullOrWhiteSpace(req.Folder)) folder = req.Folder!;
+        else if (item.Kind == DownloadKind.Torrent) folder = _s.DownloadFolder;       // multi-file torrents create their own folder
         else folder = _s.SubfolderPerPackage ? Path.Combine(_s.DownloadFolder, FileNameUtil.SanitizeFolderName(name)) : _s.DownloadFolder;
 
         lock (List.SyncRoot)

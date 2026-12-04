@@ -262,7 +262,7 @@ public sealed class HlsDownloadJob : DownloadJob
         {
             var desired = !string.IsNullOrWhiteSpace(item.FileName) ? item.FileName! : FileNameUtil.FromUri(uri);
             desired = Path.GetFileNameWithoutExtension(desired) + ext;
-            var chosen = ChooseTargetPath(desired);
+            var chosen = ClaimTarget(desired);
             if (chosen == null) return new JobResult(JobOutcome.Skipped, "file already exists");
             target = chosen; part = PartPath(target); statePath = StatePath(target);
             item.TargetPath = target;

@@ -107,9 +107,10 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="Name" Width="2.2*" MinWidth="190" CellTemplate="{StaticResource NameCell}"/>
-                        <DataGridTextColumn Header="Size" Width="130" Binding="{Binding SizeText, Mode=OneWay}"/>
-                        <DataGridTemplateColumn Header="Progress" Width="150" CellTemplate="{StaticResource ProgressCell}"/>
+                        <DataGridTextColumn Header="Size" Width="120" Binding="{Binding SizeText, Mode=OneWay}"/>
+                        <DataGridTemplateColumn Header="Progress" Width="140" CellTemplate="{StaticResource ProgressCell}"/>
                         <DataGridTextColumn Header="Speed" Width="86" Binding="{Binding SpeedText, Mode=OneWay}"/>
+                        <DataGridTextColumn Header="Upload" Width="86" Binding="{Binding UploadSpeedText, Mode=OneWay}"/>
                         <DataGridTextColumn Header="ETA" Width="66" Binding="{Binding EtaText, Mode=OneWay}"/>
                         <DataGridTemplateColumn Header="Status" Width="1.2*" MinWidth="150">
                             <DataGridTemplateColumn.CellTemplate>
@@ -152,6 +153,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <TextBlock Text="File" Style="{StaticResource Caption}" Margin="0,2"/>
                     <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,2"/>
@@ -161,6 +163,9 @@
                     <TextBlock Grid.Row="2" Grid.Column="1" x:Name="SavePathText" TextTrimming="CharacterEllipsis" Margin="0,0,0,2"/>
                     <TextBlock Grid.Row="3" Text="Status" Style="{StaticResource Caption}" Margin="0,2"/>
                     <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding StatusText}" Style="{StaticResource StatusText}" TextWrapping="Wrap"/>
+                    <TextBlock Grid.Row="4" Text="Torrent" Style="{StaticResource Caption}" Margin="0,2" Visibility="{Binding TorrentInfo, Converter={StaticResource NullToCollapsed}}"/>
+                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding TorrentInfo}" TextWrapping="Wrap" Style="{StaticResource Caption}" Foreground="{DynamicResource TextBrush}"
+                               Visibility="{Binding TorrentInfo, Converter={StaticResource NullToCollapsed}}"/>
                 </Grid>
                 <StackPanel Grid.Column="2" VerticalAlignment="Center">
                     <Grid>

@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Fetchly.Core;
 
-public enum DownloadKind { Http, Hls, Ftp }
+public enum DownloadKind { Http, Hls, Ftp, Torrent }
 
 public enum DownloadState
 {
@@ -47,6 +47,22 @@ public sealed class DownloadItem : ObservableObject
     public int RetryCount { get; set; }
     public bool SizeEstimated { get; set; }
 
+    // ---- torrents (persisted) ----
+    /// <summary>Local copy of the .torrent metadata (so the torrent can resume without the original source).</summary>
+    public string? TorrentFilePath { get; set; }
+    public string? InfoHash { get; set; }
+    /// <summary>Bytes uploaded to other peers, cumulative over all sessions.</summary>
+    public long TorrentUploaded { get; set; }
+    /// <summary>Seconds spent seeding, cumulative over all sessions.</summary>
+    public long SeedSeconds { get; set; }
+    /// <summary>True when the seeding goal was reached (or the user ended seeding); seeding is not resumed automatically.</summary>
+    public bool SeedingComplete { get; set; }
+    public SeedMode? SeedModeOverride { get; set; }
+    public double? SeedRatioOverride { get; set; }
+    public double? SeedMinutesOverride { get; set; }
+    /// <summary>Indices of torrent files the user chose not to download.</summary>
+    public List<int> TorrentSkippedFiles { get; set; } = new();
+
     private string? _fileName;
     public string? FileName { get => _fileName; set { if (Set(ref _fileName, value)) Raise(nameof(DisplayName)); } }
 
@@ -78,7 +94,7 @@ public sealed class DownloadItem : ObservableObject
     public bool ResumeSupported { get => _resumeSupported; set => Set(ref _resumeSupported, value); }
 
     private DownloadKind _kind = DownloadKind.Http;
-    public DownloadKind Kind { get => _kind; set => Set(ref _kind, value); }
+    public DownloadKind Kind { get => _kind; set { if (Set(ref _kind, value)) Raise(nameof(IsTorrent)); } }
 
     // ---- runtime only ----
     private long _speed;
@@ -99,6 +115,16 @@ public sealed class DownloadItem : ObservableObject
     private string? _detail;
     [JsonIgnore] public string? Detail { get => _detail; set { if (Set(ref _detail, value)) Raise(nameof(StatusText)); } }
 
+    private long _uploadSpeed;
+    [JsonIgnore] public long UploadSpeed { get => _uploadSpeed; set { if (Set(ref _uploadSpeed, value)) Raise(nameof(UploadSpeedText)); } }
+    private string? _torrentInfo;
+    /// <summary>Peers, ratio, uploaded, seeding time … shown in the details panel for torrents.</summary>
+    [JsonIgnore] public string? TorrentInfo { get => _torrentInfo; set => Set(ref _torrentInfo, value); }
+    private bool _isSeeding;
+    [JsonIgnore] public bool IsSeeding { get => _isSeeding; set { if (Set(ref _isSeeding, value)) Raise(nameof(StatusText)); } }
+    [JsonIgnore] public string UploadSpeedText => Fmt.Speed(_uploadSpeed);
+    [JsonIgnore] public bool IsTorrent => _kind == DownloadKind.Torrent;
+
     [JsonIgnore] public bool ForceStart { get; set; }
     [JsonIgnore] public bool StopMark { get; set; }
     [JsonIgnore] public DownloadPackage? Package { get; set; }
@@ -108,7 +134,11 @@ public sealed class DownloadItem : ObservableObject
     {
         get
         {
-            try { return Uri.TryCreate(_url, UriKind.Absolute, out var u) ? u.Host : ""; }
+            try
+            {
+                if (_url.StartsWith("magnet:", StringComparison.OrdinalIgnoreCase)) return "BitTorrent";
+                return Uri.TryCreate(_url, UriKind.Absolute, out var u) ? u.Host : "";
+            }
             catch { return ""; }
         }
     }
@@ -147,8 +177,8 @@ public sealed class DownloadItem : ObservableObject
             switch (_state)
             {
                 case DownloadState.Queued: return Enabled ? "Queued" : "Disabled";
-                case DownloadState.Connecting: return "Connecting…";
-                case DownloadState.Downloading: return "Downloading";
+                case DownloadState.Connecting: return string.IsNullOrEmpty(_detail) ? "Connecting…" : _detail!;
+                case DownloadState.Downloading: return string.IsNullOrEmpty(_detail) ? "Downloading" : _detail!;
                 case DownloadState.Waiting:
                     if (_retryAt is { } t)
                     {

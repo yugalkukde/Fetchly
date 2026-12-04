@@ -5,9 +5,9 @@ groups your links before downloading, resumes anything that was interrupted, and
 WPF interface.
 
 - **Platform:** Windows 10 / 11 (x64), .NET 8, WPF. No third-party UI libraries.
-- **Only external dependencies:** [SharpCompress](https://github.com/adamhathcock/sharpcompress) (archive extraction) and
+- **External dependencies:** [MonoTorrent](https://github.com/alanmcgovern/monotorrent) (BitTorrent engine), [SharpCompress](https://github.com/adamhathcock/sharpcompress) (archive extraction) and
   `System.Security.Cryptography.ProtectedData` (Windows DPAPI for stored passwords).
-- **Status:** the engine and link handling are covered by an automated test suite (114 tests, local HTTP/FTP servers, no
+- **Status:** the engine and link handling are covered by an automated test suite (143 tests, local HTTP/FTP servers and a local BitTorrent swarm, no
   internet needed). The WPF front end was verified by hand. Anything that was *not* exercised is listed under
   [Known limitations](#known-limitations).
 
@@ -57,6 +57,16 @@ dotnet run --project tools/DemoServer          # serves http://127.0.0.1:8099
 Then add `http://127.0.0.1:8099/page` (a page that links to four generated files) or
 `http://127.0.0.1:8099/gen/test.zip?mb=300&kbps=2000` (a 300 MB file, 2 MB/s per connection).
 
+
+**Try torrents without the internet**
+
+```powershell
+dotnet run --project tools/TorrentSeeder -- C:\temp\seed 200 6999      # creates a 200 MB payload + demo-video.torrent and seeds it
+```
+
+Then in Fetchly: *Settings → Torrents →* **Extra peers** `127.0.0.1:6999` (and optionally disable DHT), and open
+`C:\temp\seed\demo-video.torrent` (Add links → Import file…, or drag it onto the window).
+
 **Portable mode:** put an empty file called `portable.txt` next to `Fetchly.exe`. Settings, the download list, history
 and logs are then stored in a `data` folder beside it instead of `%AppData%\Fetchly`.
 
@@ -84,8 +94,9 @@ notifications when something finishes).
 | Method | Notes |
 |---|---|
 | **Add links** dialog (`Ctrl+N`) | Paste text, set package name, folder, priority, archive password, referer/cookies/comment. Options: skip the Link Grabber, start immediately, extract after download, scan web pages. |
-| **Clipboard monitor** | Offers links you copy *if they look like downloads* (known file extensions, `.m3u8`, FTP). Plain web page links are ignored. Links Fetchly copies itself are ignored. |
-| **Drag & drop** | Drop text/links, or `.txt`, `.html`, `.crawljob`, `.metalink`, `.url` files onto the window. |
+| **Clipboard monitor** | Offers links you copy *if they look like downloads* (known file extensions, `.m3u8`, `.torrent`, magnet links, FTP). Plain web page links are ignored. Links Fetchly copies itself are ignored. |
+| **Magnet links and `.torrent` files** | Paste a `magnet:?xt=…` link or a link to a `.torrent`, or attach a local `.torrent` file (Add dialog → *Import file…*, drag & drop, or open it from the command line). |
+| **Drag & drop** | Drop text/links, or `.torrent`, `.txt`, `.html`, `.crawljob`, `.metalink`, `.url` files onto the window. |
 | **Import file…** | In the Add dialog. |
 | **Command line / second launch** | `Fetchly.exe <url-or-file>...` hands the links to the running instance. `--minimized` starts in the tray. |
 | **Click'n'Load** | Browser add-ons and sites can post links to `127.0.0.1:9666`. They always go to Link Grabber. |
@@ -190,6 +201,38 @@ notifications when something finishes).
   page, with *contains / equals / starts / ends / regex / greater / less* operators, combined with AND or OR.
 - URLs containing `user:password@` are cleaned and the login is stored with the link (password encrypted).
 
+### Torrents
+
+Magnet links and `.torrent` files are first-class links: they go through the Link Grabber, appear in the download list
+with progress, speed, peers and a connection map, honour the global speed limit and the queue, and are *seeded* afterwards
+according to rules you control.
+
+- **Engine:** [MonoTorrent](https://github.com/alanmcgovern/monotorrent) (BitTorrent v1/v2, magnet metadata exchange, DHT, peer
+  exchange, local peer discovery, UPnP/NAT-PMP port forwarding, protocol encryption, web seeds, fast resume). It is started
+  lazily with your first torrent, so nothing listens on a port until you use torrents. Windows Firewall will ask for
+  permission the first time.
+- **Seeding rules** (Settings → Torrents, overridable per torrent via right-click → *Seeding rules…*):
+  - *Do not seed*, *until share ratio* (e.g. 1.0), *for a seeding time* (minutes), *ratio OR time*, *ratio AND time*, or
+    *seed forever*.
+  - Ratio = uploaded ÷ torrent size, summed over all sessions; seeding time only counts while Fetchly is actually seeding
+    (restarts and sleep do not count). Both survive restarts.
+  - Seeding continues in the background **without occupying a download slot** and does not keep the queue from finishing
+    (so *shut down when finished* is not blocked by seeding). The link shows *Finished – seeding ↑ speed · ratio*.
+  - Stop/start seeding per torrent; *Continue seeding when Fetchly starts* resumes unfinished goals; *Remove from the list when
+    seeding is done* keeps the files and tidies the list.
+- **File selection:** right-click → *Choose files to download…* lists the files in the torrent with sizes; unticked files are
+  skipped and not counted in the progress.
+- **Speed and connections:** separate torrent download/upload limits (on top of the global limit), max connections overall and
+  per torrent, upload slots per torrent.
+- **Privacy and network:** listening port (or random), **bind to a specific network address** (pin torrent traffic to a VPN
+  adapter), DHT / PEX / local discovery switches (automatically ignored for *private* torrents), encryption
+  *prefer / require / disable*, extra trackers for public torrents, and extra peers (`host:port`) for seedboxes or private
+  swarms.
+- **Resume:** pieces are verified on start, existing partial data is reused, and the engine's fast-resume data is kept so large
+  torrents restart quickly. Metadata of magnet links is stored, so they resume without the original source.
+- **Storage:** single-file torrents are saved straight into the package folder; multi-file torrents create their own folder
+  named after the torrent. *Reset* deletes the downloaded data and resume files of a torrent; *Delete files from disk* does too.
+
 ### Download list
 
 - **Packages** with folder, passwords, extract flag, ordering controls. Links can move between packages.
@@ -233,6 +276,7 @@ notifications when something finishes).
 |---|---|
 | **Downloads** | Default folder, one folder per package, simultaneous downloads (1–20), connections per download (1–32), per-host limit, minimum part size, global speed limit, file-exists policy, automatic retries and delay, verify checksums, keep server file date, start on launch, skip Link Grabber, start right after adding, scan web pages, after-queue action. |
 | **Connection** | Proxy (system/none/custom, HTTP or SOCKS5, login), user agent, connect and read timeouts, reconnect attempts per connection. |
+| **Torrents** | Seeding goal (ratio / time / both / either / never / forever), resume and auto-remove options, download and upload limits, connection limits, upload slots, listening port, bind address, port forwarding, DHT, PEX, local discovery, encryption, extra trackers, extra peers. |
 | **Behavior** | Clipboard monitor, notifications, minimize/close to tray, confirm exit, start with Windows. |
 | **Accounts** | Site logins. |
 | **Link filters** | Exclude / include-only rules. |
@@ -245,6 +289,8 @@ notifications when something finishes).
 
 Defaults worth knowing: 3 simultaneous downloads, 8 connections each, one sub-folder per package, rename on conflict,
 3 automatic retries, Link Grabber review step on, clipboard monitor on, Click'n'Load on (port 9666), local API off.
+Torrents: port 6881, DHT/PEX/local discovery/port forwarding on, encryption preferred, seed until ratio 1.0 or 2 hours,
+no speed limits.
 
 ---
 
@@ -334,6 +380,7 @@ atomically with a `.bak` copy.
 | Archive auto-extraction with passwords | Yes | **Yes** (library-based) |
 | Scheduler, speed limits, shutdown/sleep after queue | Yes | **Yes** |
 | HLS, FTP | Yes | **Yes** |
+| BitTorrent (magnet, `.torrent`, seeding rules) | Via extensions only | **Built in** |
 | Proxy support | Yes | **Yes** (system / HTTP / SOCKS5) |
 | Account manager | Yes (hoster accounts) | Site logins (HTTP/FTP auth) only |
 | Site-specific hoster/crawler plugins (~1000), captcha handling, premium-hoster APIs | Yes | **No** |
@@ -345,7 +392,7 @@ atomically with a `.bak` copy.
 | Auto-update, many UI languages | Yes | **No** (English only) |
 | Modern Windows 11-style UI, dark/light, accent colors | Java Swing themes | **Yes** |
 
-Fetchly is a strong choice for direct links, web pages with files, HLS and FTP. If you rely on file-hosting sites that need
+Fetchly is a strong choice for direct links, web pages with files, HLS, FTP and torrents. If you rely on file-hosting sites that need
 plugins or captchas, JDownloader remains the better tool.
 
 ---
@@ -359,7 +406,8 @@ plugins or captchas, JDownloader remains the better tool.
 - **HLS:** VOD only; no live streams, SAMPLE-AES or DRM; the best variant is always chosen (separate audio renditions are not
   merged).
 - **Tray, clipboard monitor, power actions, start-with-Windows** are implemented but were not part of the automated tests.
-- Links are plain URL downloads: no torrents, no magnet links, no site-specific extraction.
+- **Torrents:** the engine is MonoTorrent. Real-internet behaviour (trackers, DHT, NAT traversal, private trackers) could not be tested here - the automated tests use a local swarm over loopback. Rate limits are applied to the engine but loopback peers are not throttled, so limits were checked at the engine settings level only. Torrents do not use the proxy settings. Choosing files is only possible for torrents that are not finished yet. No sequential/streaming mode, no per-torrent trackers editor, no RSS.
+- Links are otherwise plain URL downloads: no site-specific extraction.
 - Clipboard-triggered batches report "already in your list" if you copy a link that is already queued.
 - `Cookie` and header values typed for a link are not encrypted on disk (see above).
 - A `.crawljob` can set its own download folder; only watch folders you trust.
@@ -374,7 +422,7 @@ Requirements: **.NET 8 SDK**, Windows 10/11.
 ```powershell
 dotnet build Fetchly.sln -c Release
 dotnet run --project src/Fetchly.App
-dotnet test                                    # 114 tests, ~20 s
+dotnet test                                    # 143 tests, ~1 min (runs serially: they share app folders)
 
 .\publish.ps1                                  # dist\Fetchly\Fetchly.exe        (needs .NET 8 Desktop Runtime, ~3 MB)
 .\publish.ps1 -Mode self                       # dist\Fetchly-standalone\Fetchly.exe (single file, no runtime)
@@ -389,6 +437,7 @@ dotnet test                                    # 114 tests, ~20 s
 | Manager | concurrency and per-host limits, priorities, retries and give-up, offline handling, stop/start, schedules (including closing a window mid-download), checksums, extraction after completion, persistence, rename/reset/remove |
 | Link Grabber | probing, duplicate/offline detection, packaging, page crawling, filters, Packagizer, confirm/merge, credentials in URLs, folder watch |
 | Remote | Click'n'Load over a real socket (including rebinding protection and ignoring autostart), API token handling, crawljob parsing |
+| Torrents | local loopback swarm: .torrent and magnet downloads (metadata fetched from a peer), multi-file selection, seeding until ratio / time goal, stop while seeding, resume from partial data, seed-only restarts, missing-file detection, manager integration (seeding does not hold a slot or block the queue), reset deleting data, grabber handling of magnets / `.torrent` URLs / local files / duplicates, seed-goal policy table |
 | Storage & parsing | settings/accounts/list round-trips, URL extraction, `Content-Disposition`, file-name sanitising, schedule windows, rules |
 
 The test servers use a loopback `HttpListener`/`TcpListener`; nothing leaves your machine.
@@ -402,7 +451,8 @@ The test servers use a loopback `HttpListener`/`TcpListener`; nothing leaves you
 ```
 Fetchly.sln
 ├─ src/Fetchly.Core/                 (net8.0, no UI dependencies)
-│  ├─ Engine/       HttpDownloadJob · HlsDownloadJob · FtpDownloadJob · DownloadJob (shared helpers)
+│  ├─ Engine/       HttpDownloadJob · HlsDownloadJob · FtpDownloadJob · TorrentDownloadJob · DownloadJob (shared helpers)
+│  ├─ Torrent/      TorrentService (shared engine) · TorrentLinks (magnet / .torrent helpers) · TorrentSeedPolicy
 │  ├─ Manager/      DownloadManager (scheduler, retries, limits, persistence) · PostProcessing (hashing, extraction)
 │  ├─ Linking/      LinkGrabber · LinkParser · ArchiveNaming · crawljob import
 │  ├─ Network/      HttpClientProvider · SafeRedirectHandler · RateLimiter · HttpProber · Content-Disposition parser
@@ -417,11 +467,12 @@ Fetchly.sln
 │  ├─ Controls/     SegmentBar · SpeedGraph · SettingRow · value converters
 │  └─ Services/     tray, clipboard monitor, single instance, theme, power, startup registration
 ├─ tests/Fetchly.Tests/              xUnit, local HTTP/FTP servers
-└─ tools/DemoServer/                 local file server for demos
+├─ tools/DemoServer/                 local file server for demos
+└─ tools/TorrentSeeder/              local seeder (creates a payload + .torrent, seeds on 127.0.0.1) for trying torrents offline
 ```
 
 **Engine in one paragraph.** `DownloadManager` owns a `PackageList` and a 250 ms scheduler tick. Each tick enforces limits,
-starts queued links as jobs (`HttpDownloadJob`, `HlsDownloadJob` or `FtpDownloadJob`), updates speed/ETA from the jobs'
+starts queued links as jobs (`HttpDownloadJob`, `HlsDownloadJob`, `FtpDownloadJob` or `TorrentDownloadJob`), updates speed/ETA from the jobs'
 byte counters, applies schedule windows and saves state when dirty. `HttpDownloadJob` plans segments, runs one worker per
 connection, lets idle workers steal work from the largest remaining segment, writes with `RandomAccess` at absolute
 offsets, and persists segment progress for resume. When a job completes, hash verification and extraction run before the

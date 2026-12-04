@@ -223,7 +223,9 @@ public static class Env
             ConnectTimeout = TimeSpan.FromSeconds(5),
             ReadTimeout = TimeSpan.FromSeconds(b.ReadTimeoutSeconds),
             ExistsPolicy = b.Policy,
-            SetFileTime = false
+            SetFileTime = false,
+            Settings = b.Settings,
+            Torrent = b.Torrent
         };
     }
 
@@ -248,4 +250,6 @@ public sealed class JobContextBuilder
     public long ItemLimit;
     public RateLimiter? Global;
     public FileExistsPolicy Policy = FileExistsPolicy.AutoRename;
+    public AppSettings? Settings;
+    public TorrentService? Torrent;
 }

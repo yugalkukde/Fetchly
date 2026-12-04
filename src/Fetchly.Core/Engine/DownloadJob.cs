@@ -25,6 +25,8 @@ public sealed class JobContext
     public bool SetFileTime { get; init; } = true;
     /// <summary>True when another list entry already claims this full path.</summary>
     public Func<string, bool>? IsPathReserved { get; init; }
+    public AppSettings? Settings { get; init; }
+    public TorrentService? Torrent { get; init; }
 }
 
 /// <summary>A running transfer for one link.</summary>
@@ -48,6 +50,22 @@ public abstract class DownloadJob
     /// <summary>
     /// Picks the final path for a new download. Returns null when the file exists and the policy is Skip.
     /// </summary>
+    private static readonly object TargetLock = new();
+
+    /// <summary>
+    /// Picks the target path and records it on the item in one atomic step, so two downloads that start at the same moment
+    /// with the same file name can never choose the same path.
+    /// </summary>
+    protected string? ClaimTarget(string desiredName)
+    {
+        lock (TargetLock)
+        {
+            var p = ChooseTargetPath(desiredName);
+            if (p != null) Item.TargetPath = p;
+            return p;
+        }
+    }
+
     protected string? ChooseTargetPath(string desiredName)
     {
         var name = FileNameUtil.Sanitize(desiredName);

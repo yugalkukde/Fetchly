@@ -168,6 +168,8 @@
                         <TextBlock Text="{Binding ActiveText}" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
                         <TextBlock Text="  ·  " Style="{StaticResource Caption}"/>
                         <TextBlock Text="{Binding SpeedText}" Style="{StaticResource Caption}" Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock Text="{Binding UploadText}" Style="{StaticResource Caption}" Margin="10,0,0,0" Foreground="{DynamicResource TextBrush}"
+                                   Visibility="{Binding UploadText, Converter={StaticResource NullToCollapsed}}"/>
                         <TextBlock Text="  ·  " Style="{StaticResource Caption}"/>
                         <TextBlock Text="{Binding RemainingText}" Style="{StaticResource Caption}"/>
                         <TextBlock Text="  ·  Paused by schedule" Style="{StaticResource Caption}" Foreground="{DynamicResource WarningBrush}"

@@ -3,6 +3,7 @@
                     xmlns:ctl="clr-namespace:Fetchly.App.Controls">
 
     <ctl:FileIconConverter x:Key="FileIcon"/>
+    <ctl:FileIconMultiConverter x:Key="FileIconMulti"/>
     <ctl:PriorityTextConverter x:Key="PriorityText"/>
     <ctl:PercentConverter x:Key="Percent"/>
     <ctl:NullToCollapsedConverter x:Key="NullToCollapsed"/>

@@ -137,6 +137,51 @@ public class ReviewFixTests
     }
 
     [Fact]
+    public async Task Concurrent_Downloads_With_The_Same_File_Name_Get_Different_Files()
+    {
+        using var srv = new TestServer(); using var rig = new Rig(s => { s.MaxConcurrentDownloads = 6; s.MaxConnectionsPerDownload = 1; });
+        var spec = srv.AddFile("/dup.bin", 400_000);
+        spec.BytesPerSecond = (_, _) => 800_000;
+        var urls = Enumerable.Range(0, 6).Select(i => srv.Base + $"/dup.bin?copy={i}").ToArray();
+        var pkg = rig.AddPackage("Dup", urls);
+        rig.Dm.Start();
+        Assert.True(await Rig.AllIn(pkg.Items, DownloadState.Finished));
+        var paths = pkg.Items.Select(i => i.TargetPath!).ToList();
+        Assert.Equal(6, paths.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        foreach (var p in paths) Assert.True(FileSpec.VerifyFile(p, 400_000), p);
+    }
+
+    [Fact]
+    public async Task Session_And_Lifetime_Bytes_Are_Counted_Live_And_On_Stop()
+    {
+        using var srv = new TestServer(); using var rig = new Rig(s => { s.MaxConnectionsPerDownload = 1; });
+        var spec = srv.AddFile("/count.bin", 3_000_000);
+        spec.BytesPerSecond = (_, _) => 1_000_000;
+        var pkg = rig.AddPackage("C", srv.Base + "/count.bin");
+        var item = pkg.Items[0];
+        rig.Dm.Start();
+        // the counters move while the download is still running
+        Assert.True(await Env.WaitFor(() => rig.Dm.SessionBytes > 300_000 && item.State == DownloadState.Downloading, 20000));
+        Assert.True(rig.S.LifetimeBytes > 300_000);
+        long mid = rig.Dm.SessionBytes;
+        Assert.True(mid < 3_000_000);
+
+        // stopping keeps what was transferred
+        rig.Dm.Stop();
+        Assert.True(await Env.WaitFor(() => item.State == DownloadState.Stopped, 15000));
+        long afterStop = rig.Dm.SessionBytes;
+        Assert.True(afterStop >= mid && afterStop <= 3_000_000);
+        Assert.Equal(afterStop, rig.S.LifetimeBytes);
+
+        // resuming only adds the rest, the already-downloaded part is not counted twice
+        spec.BytesPerSecond = null;
+        rig.Dm.Start();
+        Assert.True(await Env.WaitFor(() => item.State == DownloadState.Finished, 20000));
+        Assert.InRange(rig.Dm.SessionBytes, 3_000_000, 3_000_000 + 300_000);     // small slack: a resume re-reads at most one buffer per connection
+        Assert.Equal(rig.Dm.SessionBytes, rig.S.LifetimeBytes);
+    }
+
+    [Fact]
     public void Extract_Subfolder_Uses_Archive_Base_Name()
     {
         Assert.Equal("game.v1.2", Extractor.ArchiveBaseName("game.v1.2.rar"));

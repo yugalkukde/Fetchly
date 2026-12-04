@@ -194,7 +194,7 @@ public sealed class HttpDownloadJob : DownloadJob
 
             // name & location (only chosen once; reused for resumes)
             var desired = !string.IsNullOrWhiteSpace(item.FileName) ? item.FileName! : probe.FileName ?? FileNameUtil.FromUri(_uri);
-            var target = ChooseTargetPath(desired);
+            var target = ClaimTarget(desired);
             if (target == null) return new JobResult(JobOutcome.Skipped, "file already exists");
             _target = target; _part = PartPath(target); _statePath = StatePath(target);
             item.TargetPath = target;

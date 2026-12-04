@@ -274,7 +274,7 @@ public static class Fmt
     }
 }
 
-public enum FileCategory { Other, Video, Audio, Image, Archive, Document, Executable }
+public enum FileCategory { Other, Video, Audio, Image, Archive, Document, Executable, Torrent }
 
 public static class FileNameUtil
 {
@@ -378,6 +378,7 @@ public static class FileNameUtil
         Add(FileCategory.Archive, "zip rar 7z tar gz bz2 xz tgz cab iso z01 r00 r01 001 lz zst");
         Add(FileCategory.Document, "pdf doc docx xls xlsx ppt pptx txt rtf odt ods epub mobi csv md");
         Add(FileCategory.Executable, "exe msi bat cmd ps1 apk dmg deb rpm msix appx jar");
+        Add(FileCategory.Torrent, "torrent");
         return d;
     }
 

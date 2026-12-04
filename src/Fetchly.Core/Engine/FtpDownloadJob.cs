@@ -110,7 +110,7 @@ public sealed class FtpDownloadJob : DownloadJob
         else
         {
             var desired = !string.IsNullOrWhiteSpace(item.FileName) ? item.FileName! : FileNameUtil.FromUri(uri);
-            var chosen = ChooseTargetPath(desired);
+            var chosen = ClaimTarget(desired);
             if (chosen == null) return new JobResult(JobOutcome.Skipped, "file already exists");
             target = chosen; part = PartPath(target);
             item.TargetPath = target;

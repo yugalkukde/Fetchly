@@ -7,6 +7,9 @@ namespace Fetchly.Core;
 public enum ProxyMode { None, System, Custom }
 public enum ProxyType { Http, Socks5 }
 public enum AfterQueueAction { None, ExitApp, Sleep, Hibernate, Shutdown }
+/// <summary>When a finished torrent stops seeding.</summary>
+public enum SeedMode { Never, Ratio, Time, RatioOrTime, RatioAndTime, Forever }
+public enum TorrentEncryptionMode { Prefer, Require, Disable }
 
 // ----------------------------------------------------------------- rules
 
@@ -234,6 +237,44 @@ public sealed class AppSettings : ObservableObject
     public int ReadTimeoutSeconds { get => _readTimeout; set => Set(ref _readTimeout, Math.Clamp(value, 5, 600)); }
     private int _segRetries = 5;
     public int MaxRetriesPerConnection { get => _segRetries; set => Set(ref _segRetries, Math.Clamp(value, 0, 50)); }
+
+    // --- torrents ---
+    private int _tPort = 6881;
+    /// <summary>0 = random port.</summary>
+    public int TorrentListenPort { get => _tPort; set => Set(ref _tPort, Math.Clamp(value, 0, 65535)); }
+    private string _tBind = "";
+    /// <summary>Local IP address to listen on (empty = all interfaces). Useful to pin torrent traffic to a VPN adapter.</summary>
+    public string TorrentBindAddress { get => _tBind; set => Set(ref _tBind, value ?? ""); }
+    private bool _tDht = true, _tPex = true, _tLpd = true, _tFwd = true;
+    public bool TorrentDht { get => _tDht; set => Set(ref _tDht, value); }
+    public bool TorrentPex { get => _tPex; set => Set(ref _tPex, value); }
+    public bool TorrentLocalDiscovery { get => _tLpd; set => Set(ref _tLpd, value); }
+    public bool TorrentPortForwarding { get => _tFwd; set => Set(ref _tFwd, value); }
+    private TorrentEncryptionMode _tEnc = TorrentEncryptionMode.Prefer;
+    public TorrentEncryptionMode TorrentEncryption { get => _tEnc; set => Set(ref _tEnc, value); }
+    private int _tConn = 200, _tConnPer = 80, _tSlots = 8;
+    public int TorrentMaxConnections { get => _tConn; set => Set(ref _tConn, Math.Clamp(value, 10, 5000)); }
+    public int TorrentMaxConnectionsPerTorrent { get => _tConnPer; set => Set(ref _tConnPer, Math.Clamp(value, 5, 1000)); }
+    public int TorrentUploadSlotsPerTorrent { get => _tSlots; set => Set(ref _tSlots, Math.Clamp(value, 1, 50)); }
+    private long _tDown, _tUp;
+    /// <summary>0 = no torrent-specific limit (the global speed limit still applies).</summary>
+    public long TorrentDownloadLimitKB { get => _tDown; set => Set(ref _tDown, Math.Max(0, value)); }
+    public long TorrentUploadLimitKB { get => _tUp; set => Set(ref _tUp, Math.Max(0, value)); }
+    private SeedMode _seedMode = SeedMode.RatioOrTime;
+    public SeedMode TorrentSeedMode { get => _seedMode; set => Set(ref _seedMode, value); }
+    private double _seedRatio = 1.0;
+    public double TorrentSeedRatio { get => _seedRatio; set => Set(ref _seedRatio, Math.Clamp(value, 0.0, 1000.0)); }
+    private int _seedMinutes = 120;
+    public int TorrentSeedMinutes { get => _seedMinutes; set => Set(ref _seedMinutes, Math.Clamp(value, 1, 525600)); }
+    private bool _tResume = true, _tRemove;
+    /// <summary>Continue seeding unfinished seeding goals when Fetchly starts.</summary>
+    public bool TorrentResumeSeeding { get => _tResume; set => Set(ref _tResume, value); }
+    /// <summary>Remove the torrent from the list once its seeding goal is reached (files are kept).</summary>
+    public bool TorrentRemoveWhenSeeded { get => _tRemove; set => Set(ref _tRemove, value); }
+    /// <summary>Extra tracker URLs added to every torrent (public torrents only).</summary>
+    public List<string> TorrentExtraTrackers { get; set; } = new();
+    /// <summary>Peers to connect to for every torrent, as host:port (private swarms, seedboxes, testing).</summary>
+    public List<string> TorrentExtraPeers { get; set; } = new();
 
     // --- behaviour ---
     private bool _clipboard = true;

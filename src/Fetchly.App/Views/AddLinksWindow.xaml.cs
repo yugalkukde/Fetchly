@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -12,6 +13,7 @@ namespace Fetchly.App.Views;
 public partial class AddLinksWindow : Window
 {
     private readonly AppSettings _s;
+    private readonly List<string> _torrentFiles = new();
     public AddLinksRequest? Result { get; private set; }
 
     public AddLinksWindow(AppSettings settings, string? initialText)
@@ -46,8 +48,12 @@ public partial class AddLinksWindow : Window
     {
         Placeholder.Visibility = string.IsNullOrEmpty(LinksBox.Text) ? Visibility.Visible : Visibility.Collapsed;
         int n = LinkParser.ExtractUrls(LinksBox.Text).Count;
-        CountText.Text = n == 0 ? "No links detected yet" : n == 1 ? "1 link detected" : $"{n} links detected";
-        AddBtn.IsEnabled = n > 0;
+        int t = _torrentFiles.Count;
+        var parts = new List<string>();
+        if (n > 0) parts.Add(n == 1 ? "1 link detected" : $"{n} links detected");
+        if (t > 0) parts.Add(t == 1 ? "1 torrent file attached" : $"{t} torrent files attached");
+        CountText.Text = parts.Count == 0 ? "No links detected yet" : string.Join(" · ", parts);
+        AddBtn.IsEnabled = n + t > 0;
     }
 
     private void LinksBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateCount();
@@ -65,7 +71,7 @@ public partial class AddLinksWindow : Window
 
     private void Import_Click(object sender, RoutedEventArgs e)
     {
-        var files = Dialogs.PickFiles(this, "Link files|*.txt;*.crawljob;*.html;*.htm;*.metalink;*.meta4;*.url|All files|*.*", "Import links from a file");
+        var files = Dialogs.PickFiles(this, "Link files|*.torrent;*.txt;*.crawljob;|*.txt;*.crawljob;*.html;*.htm;*.metalink;*.meta4;*.url|All files|*.*", "Import links from a file");
         if (files != null) ImportFiles(files);
     }
 
@@ -75,6 +81,13 @@ public partial class AddLinksWindow : Window
         {
             try
             {
+                if (f.EndsWith(".torrent", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!TorrentLinks.TryLoadFile(f, out _, out _)) { Dialogs.Error(this, "Not a valid torrent", Path.GetFileName(f) + " is not a valid .torrent file."); continue; }
+                    if (!_torrentFiles.Contains(f, StringComparer.OrdinalIgnoreCase)) _torrentFiles.Add(f);
+                    UpdateCount();
+                    continue;
+                }
                 foreach (var r in LinkImport.FromFile(f))
                 {
                     var urls = LinkParser.ExtractUrls(r.Text);
@@ -132,6 +145,7 @@ public partial class AddLinksWindow : Window
             Referer = NullIfEmpty(RefererBox.Text),
             Cookies = NullIfEmpty(CookieBox.Text),
             Comment = NullIfEmpty(CommentBox.Text),
+            TorrentFiles = _torrentFiles.ToList(),
             Source = "Add dialog"
         };
         // remember the choices for next time

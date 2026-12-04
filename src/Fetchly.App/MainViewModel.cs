@@ -104,7 +104,8 @@ public sealed class MainViewModel : ObservableObject
     private double[] _speedSamples = Array.Empty<double>();
     public double[] SpeedSamples { get => _speedSamples; private set => Set(ref _speedSamples, value); }
 
-    private string _speedText = "0 B/s", _activeText = "Idle", _remainingText = "", _sessionText = "", _limitText = "";
+    private string _speedText = "0 B/s", _activeText = "Idle", _remainingText = "", _sessionText = "", _limitText = "", _uploadText = "";
+    public string UploadText { get => _uploadText; private set => Set(ref _uploadText, value); }
     public string SpeedText { get => _speedText; private set => Set(ref _speedText, value); }
     public string ActiveText { get => _activeText; private set => Set(ref _activeText, value); }
     public string RemainingText { get => _remainingText; private set => Set(ref _remainingText, value); }
@@ -129,7 +130,9 @@ public sealed class MainViewModel : ObservableObject
         _samples.Enqueue(m.TotalSpeed);
         SpeedSamples = _samples.ToArray();
         SpeedText = m.TotalSpeed > 0 ? Fmt.Speed(m.TotalSpeed) : "0 B/s";
-        ActiveText = m.ActiveCount > 0 ? $"{m.ActiveCount} active" : (m.IsRunning ? (m.ScheduleBlocked ? "Waiting for schedule" : "Waiting") : "Idle");
+        ActiveText = m.ActiveCount > 0 ? $"{m.RunningCount} active" : (m.IsRunning ? (m.ScheduleBlocked ? "Waiting for schedule" : "Waiting") : "Idle");
+        if (m.SeedingCount > 0) ActiveText = (m.RunningCount > 0 ? ActiveText + " · " : "") + $"{m.SeedingCount} seeding";
+        UploadText = m.TotalUploadSpeed > 0 ? "↑ " + Fmt.Speed(m.TotalUploadSpeed) : "";
         RemainingText = m.RemainingBytes > 0
             ? $"{Fmt.Bytes(m.RemainingBytes)} left" + (m.QueueEta != null ? $" · {Fmt.Eta(m.QueueEta)}" : "")
             : "Queue empty";

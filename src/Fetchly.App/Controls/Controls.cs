@@ -156,6 +156,17 @@ public sealed class FileIconConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
+public sealed class FileIconMultiConverter : IMultiValueConverter
+{
+    private static readonly FileIconConverter Inner = new();
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (values.Length > 1 && values[1] is DownloadKind k && k == DownloadKind.Torrent) return "\uE753";
+        return Inner.Convert(values.Length > 0 ? values[0] : "", targetType, parameter, culture);
+    }
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
 public sealed class PriorityTextConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
